@@ -14,6 +14,7 @@ public sealed class GameEngine
         (0, -1),
     ];
 
+    private readonly Random _random;
     private readonly PieceFactory _factory;
     private double _gravityAccumulator;
     private Pentomino? _currentPiece;
@@ -21,11 +22,15 @@ public sealed class GameEngine
     /// <summary>
     /// Creează motorul. Testele pot injecta un <see cref="Random"/> cu seed fix.
     /// </summary>
-    public GameEngine(Random? random = null)
+    public GameEngine(
+        Random? random = null,
+        int boardWidth = GameConstants.BoardWidth,
+        int boardHeight = GameConstants.BoardHeight)
     {
-        Board = new Board();
+        _random = random ?? Random.Shared;
+        Board = new Board(boardWidth, boardHeight);
         Score = new ScoreManager();
-        _factory = new PieceFactory(random);
+        _factory = new PieceFactory(_random);
         State = GameState.Menu;
     }
 
@@ -77,7 +82,8 @@ public sealed class GameEngine
     public IReadOnlyList<PentominoType> PeekNext(int count = 1) => _factory.Peek(count);
 
     /// <summary>
-    /// Pornește o partidă nouă de la nivelul dat.
+    /// Pornește o partidă nouă de la nivelul de greutate dat
+    /// (viteză + piese deja așezate pe tablă).
     /// </summary>
     public void StartNewGame(int startLevel = GameConstants.StartLevelMin)
     {
@@ -87,8 +93,72 @@ public sealed class GameEngine
         HeldPiece = null;
         CanHold = true;
         _gravityAccumulator = 0;
+        StartingBoardSeeder.Seed(Board, startLevel, _random);
         SetState(GameState.Playing);
         SpawnNextPiece();
+    }
+
+    /// <summary>
+    /// Capturează starea curentă pentru salvare.
+    /// </summary>
+    public GameSnapshot CreateSnapshot()
+    {
+        // Asigură că sacul are tipuri pe care să le salvăm.
+        _ = PeekNext(1);
+
+        return new GameSnapshot
+        {
+            Score = Score.Score,
+            Level = Score.Level,
+            TotalLines = Score.TotalLines,
+            StartLevel = Score.StartLevel,
+            BoardWidth = Board.Width,
+            BoardHeight = Board.VisibleHeight,
+            Cells = Board.ExportCells(),
+            CurrentType = _currentPiece?.Type,
+            CurrentX = _currentPiece?.X ?? 0,
+            CurrentY = _currentPiece?.Y ?? 0,
+            CurrentRotation = _currentPiece?.Rotation ?? 0,
+            HeldPiece = HeldPiece,
+            CanHold = CanHold,
+            Bag = _factory.SnapshotQueue(),
+            IsGameOver = State == GameState.GameOver,
+        };
+    }
+
+    /// <summary>
+    /// Restaurează o partidă salvată. Dimensiunea puțului trebuie să coincidă.
+    /// </summary>
+    public void RestoreSnapshot(GameSnapshot snapshot)
+    {
+        if (snapshot.BoardWidth != Board.Width || snapshot.BoardHeight != Board.VisibleHeight)
+        {
+            throw new ArgumentException("Dimensiunea tablei din salvare nu corespunde motorului.");
+        }
+
+        Board.ImportCells(snapshot.Cells);
+        Score.Restore(snapshot.Score, snapshot.Level, snapshot.TotalLines, snapshot.StartLevel);
+        _factory.RestoreQueue(snapshot.Bag);
+        HeldPiece = snapshot.HeldPiece;
+        CanHold = snapshot.CanHold;
+        _gravityAccumulator = 0;
+
+        if (snapshot.CurrentType is { } type)
+        {
+            var piece = new Pentomino(type, snapshot.CurrentX, snapshot.CurrentY);
+            for (var i = 0; i < snapshot.CurrentRotation % 4; i++)
+            {
+                piece.RotateClockwise();
+            }
+
+            _currentPiece = piece;
+        }
+        else
+        {
+            _currentPiece = null;
+        }
+
+        SetState(snapshot.IsGameOver ? GameState.GameOver : GameState.Playing);
     }
 
     /// <summary>Pune partida pe pauză.</summary>
@@ -157,7 +227,7 @@ public sealed class GameEngine
     public bool RotateCounterClockwise() => IsPlaying && TryRotate(clockwise: false);
 
     /// <summary>
-    /// Soft drop: o celulă în jos (+1 punct) sau fixare dacă nu mai e loc.
+    /// Soft drop: o celulă în jos (fără puncte) sau fixare dacă nu mai e loc.
     /// </summary>
     public void SoftDrop()
     {
@@ -168,7 +238,6 @@ public sealed class GameEngine
 
         if (TryMove(0, 1))
         {
-            Score.AddSoftDrop(1);
             _gravityAccumulator = 0;
         }
         else
@@ -178,7 +247,7 @@ public sealed class GameEngine
     }
 
     /// <summary>
-    /// Hard drop: coboară până la aterizare, adaugă 2 puncte pe celulă, fixează.
+    /// Hard drop: coboară până la aterizare și fixează. Punctele se acordă doar la plasare (linii).
     /// </summary>
     public void HardDrop()
     {
@@ -188,13 +257,7 @@ public sealed class GameEngine
         }
 
         var landing = GetDropPosition(_currentPiece);
-        var cells = landing.Y - _currentPiece.Y;
-        _currentPiece.Move(0, cells);
-        if (cells > 0)
-        {
-            Score.AddHardDrop(cells);
-        }
-
+        _currentPiece.Move(0, landing.Y - _currentPiece.Y);
         LockCurrentPiece();
     }
 
@@ -210,8 +273,8 @@ public sealed class GameEngine
 
         var currentType = _currentPiece.Type;
         var candidate = HeldPiece is null
-            ? _factory.Create(_factory.GetNext())
-            : _factory.Create(HeldPiece.Value);
+            ? _factory.Create(_factory.GetNext(), Board.Width)
+            : _factory.Create(HeldPiece.Value, Board.Width);
 
         if (!Board.IsValidPosition(candidate))
         {
@@ -328,6 +391,7 @@ public sealed class GameEngine
         }
 
         Board.LockPiece(_currentPiece);
+        Score.AddPiecePlaced();
         PieceLocked?.Invoke();
 
         var lines = Board.ClearFullLines();
@@ -344,7 +408,7 @@ public sealed class GameEngine
 
     private void SpawnNextPiece()
     {
-        var next = _factory.Create(_factory.GetNext());
+        var next = _factory.Create(_factory.GetNext(), Board.Width);
         if (!Board.IsValidPosition(next))
         {
             _currentPiece = next;

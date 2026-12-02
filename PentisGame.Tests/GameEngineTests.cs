@@ -141,7 +141,7 @@ public class GameEngineTests
         engine.HardDrop();
 
         Assert.Equal(0, engine.Board.GetCell(0, Bottom));
-        Assert.Equal(100, engine.Score.Score);
+        Assert.Equal(GameConstants.PiecePlacementPoints + 100, engine.Score.Score);
         Assert.Equal(1, engine.Score.TotalLines);
     }
 
@@ -204,14 +204,14 @@ public class GameEngineTests
     }
 
     [Fact]
-    public void SoftDrop_AddsPointResetsGravityAndLocksWhenBlocked()
+    public void SoftDrop_ResetsGravityWithoutScoringAndLocksWhenBlocked()
     {
         var engine = new GameEngine(new Random(12));
         engine.StartNewGame(1);
         var y = engine.CurrentPiece!.Y;
         engine.SoftDrop();
         Assert.Equal(y + 1, engine.CurrentPiece.Y);
-        Assert.Equal(1, engine.Score.Score);
+        Assert.Equal(0, engine.Score.Score);
 
         engine.Update(engine.Score.DropIntervalMs - 1);
         Assert.Equal(y + 1, engine.CurrentPiece.Y);
@@ -223,23 +223,36 @@ public class GameEngineTests
         engine.PieceLocked += () => locked = true;
         engine.SoftDrop();
         Assert.True(locked);
+        Assert.Equal(GameConstants.PiecePlacementPoints, engine.Score.Score);
     }
 
     [Fact]
-    public void HardDrop_MatchesGetDropPositionAndScoresTwoPerCell()
+    public void HardDrop_MatchesGetDropPositionAndAwardsPlacementPoints()
     {
         var engine = new GameEngine(new Random(13));
         engine.StartNewGame(1);
         ReplaceCurrentPiece(engine, new Pentomino(PentominoType.X, 4, 5));
         var landing = engine.GetDropPosition(engine.CurrentPiece!);
-        var cells = landing.Y - engine.CurrentPiece!.Y;
-        var scoreBefore = engine.Score.Score;
 
         engine.HardDrop();
 
         Assert.Equal(Bottom - 2, landing.Y);
-        Assert.Equal(scoreBefore + cells * 2, engine.Score.Score);
+        Assert.Equal(GameConstants.PiecePlacementPoints, engine.Score.Score);
         Assert.Equal(PentominoCatalog.GetColorId(PentominoType.X), engine.Board.GetCell(5, Bottom - 1));
+    }
+
+    [Fact]
+    public void StartNewGame_HigherDifficulty_PlacesMoreCellsOnBoard()
+    {
+        var easy = new GameEngine(new Random(42));
+        easy.StartNewGame(1);
+        Assert.Equal(0, CountOccupied(easy.Board));
+
+        var hard = new GameEngine(new Random(42));
+        hard.StartNewGame(8);
+        var expectedPieces = StartingBoardSeeder.PieceCountForLevel(8, hard.Board.Width, hard.Board.VisibleHeight);
+        Assert.True(CountOccupied(hard.Board) >= expectedPieces * 5);
+        Assert.Equal(8, hard.Score.Level);
     }
 
     [Fact]
@@ -249,7 +262,7 @@ public class GameEngineTests
         engine.StartNewGame(1);
         ReplaceCurrentPiece(engine, new Pentomino(PentominoType.X, 4, Bottom - 2));
         engine.HardDrop();
-        Assert.Equal(0, engine.Score.Score);
+        Assert.Equal(GameConstants.PiecePlacementPoints, engine.Score.Score);
         Assert.Equal(PentominoCatalog.GetColorId(PentominoType.X), engine.Board.GetCell(5, Bottom - 1));
     }
 
@@ -327,6 +340,23 @@ public class GameEngineTests
         engine.SoftDrop();
         Assert.Equal(x, engine.CurrentPiece.X);
         Assert.Equal(0, engine.Score.Score);
+    }
+
+    private static int CountOccupied(Board board)
+    {
+        var count = 0;
+        for (var y = 0; y < board.TotalRows; y++)
+        {
+            for (var x = 0; x < board.Width; x++)
+            {
+                if (board.GetCell(x, y) != PentominoCatalog.EmptyCell)
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
     }
 
     private static void ReplaceCurrentPiece(GameEngine engine, Pentomino piece)

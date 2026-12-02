@@ -64,35 +64,48 @@ public class ScoreManagerTests
     }
 
     [Fact]
-    public void DropInterval_FollowsFormulaAndFloor()
+    public void Level_CapsAtTen()
     {
         var score = new ScoreManager();
-        score.Reset(1);
-        Assert.Equal(800, score.DropIntervalMs);
-        score.Reset(2);
-        Assert.Equal(720, score.DropIntervalMs);
-        score.Reset(3);
-        Assert.Equal(648, score.DropIntervalMs);
-
-        score.Reset(1);
-        for (var i = 0; i < 50; i++)
+        score.Reset(9);
+        for (var i = 0; i < 20; i++)
         {
             score.AddLineClear(5);
         }
 
-        Assert.True(score.Level > 10);
-        Assert.Equal(100, score.DropIntervalMs);
+        Assert.Equal(GameConstants.StartLevelMax, score.Level);
+        Assert.Equal(GameConstants.MinDropIntervalMs, score.DropIntervalMs);
     }
 
     [Fact]
-    public void SoftAndHardDrop_AddExpectedPoints()
+    public void DropInterval_DecreasesExponentiallyToFloorAtLevel10()
+    {
+        Assert.Equal(800, ScoreManager.ComputeDropInterval(1));
+        Assert.Equal(100, ScoreManager.ComputeDropInterval(10));
+
+        var previous = ScoreManager.ComputeDropInterval(1);
+        for (var level = 2; level <= 10; level++)
+        {
+            var current = ScoreManager.ComputeDropInterval(level);
+            Assert.True(current <= previous, $"Nivel {level}: {current} ar trebui ≤ {previous}");
+            previous = current;
+        }
+
+        // Creștere exponentială vizibilă pe mijlocul scării (nu liniară lentă).
+        var mid = ScoreManager.ComputeDropInterval(5);
+        Assert.True(mid < 400);
+        Assert.True(mid > 200);
+    }
+
+    [Fact]
+    public void PiecePlaced_AddsBasePoints()
     {
         var score = new ScoreManager();
         score.Reset(1);
-        score.AddSoftDrop(4);
-        Assert.Equal(4, score.Score);
-        score.AddHardDrop(4);
-        Assert.Equal(12, score.Score);
+        score.AddPiecePlaced();
+        Assert.Equal(GameConstants.PiecePlacementPoints, score.Score);
+        score.AddLineClear(1);
+        Assert.Equal(GameConstants.PiecePlacementPoints + 100, score.Score);
     }
 
     [Fact]
@@ -105,11 +118,8 @@ public class ScoreManagerTests
         score.ScoreChanged += () => scoreEvents++;
         score.LevelChanged += () => levelEvents++;
 
-        score.AddSoftDrop(0);
-        Assert.Equal(0, scoreEvents);
-        score.AddSoftDrop(1);
+        score.AddPiecePlaced();
         Assert.Equal(1, scoreEvents);
-        Assert.Equal(0, levelEvents);
         score.AddLineClear(1);
         Assert.Equal(2, scoreEvents);
         Assert.Equal(0, levelEvents);

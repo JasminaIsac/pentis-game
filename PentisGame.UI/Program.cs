@@ -8,12 +8,12 @@ namespace PentisGame.UI;
 internal static class Program
 {
     /// <summary>
-    /// Pornește meniul principal.
+    /// Pornește fereastra unică a aplicației.
     /// </summary>
     [STAThread]
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
-        Application.Run(new MainMenuForm());
+        Application.Run(new MainForm());
     }
 }

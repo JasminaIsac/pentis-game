@@ -1,0 +1,98 @@
+using PentisGame.Core;
+using PentisGame.Data;
+using PentisGame.Data.Models;
+
+namespace PentisGame.Tests;
+
+public class GameSaveRepositoryTests
+{
+    [Fact]
+    public void UpsertAndLoad_RoundTripsFinishedAndUnfinished()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "PentisSaves_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var repo = new GameSaveRepository(dir);
+            var engine = new GameEngine(new Random(1), 10, 20);
+            engine.StartNewGame(2);
+            engine.HardDrop();
+
+            var unfinished = SavedGame.FromSnapshot("Ana", engine.CreateSnapshot(), isFinished: false);
+            var (salt, hash) = KeywordProtector.HashKeyword("cheie");
+            unfinished.KeywordSaltHex = salt;
+            unfinished.KeywordHashHex = hash;
+            repo.Upsert(unfinished);
+
+            var finished = SavedGame.FromSnapshot("Bob", engine.CreateSnapshot(), isFinished: true);
+            finished.Score = 999;
+            finished.IsFinished = true;
+            repo.Upsert(finished);
+
+            var all = repo.LoadAll();
+            Assert.Equal(2, all.Count);
+
+            var continuable = repo.LoadContinuable();
+            Assert.Single(continuable);
+            Assert.Equal("Ana", continuable[0].Name);
+            Assert.False(continuable[0].IsFinished);
+            Assert.NotEmpty(continuable[0].Cells);
+            Assert.True(continuable[0].HasKeyword);
+            Assert.DoesNotContain("cheie", continuable[0].KeywordHashHex, StringComparison.OrdinalIgnoreCase);
+            Assert.True(KeywordProtector.Verify("cheie", continuable[0].KeywordSaltHex, continuable[0].KeywordHashHex));
+
+            var board = repo.LoadLeaderboard();
+            Assert.Contains(board, g => g.Name == "Bob" && g.IsFinished);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Upsert_SameName_ReplacesPrevious()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "PentisSaves_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var repo = new GameSaveRepository(dir);
+            var snap = new GameEngine(new Random(2)).CreateSnapshot();
+            // engine in Menu without StartNewGame - CreateSnapshot peeks bag. Need StartNewGame first.
+            var engine = new GameEngine(new Random(2));
+            engine.StartNewGame(1);
+            snap = engine.CreateSnapshot();
+
+            repo.Upsert(SavedGame.FromSnapshot("Dan", snap, false));
+            var second = SavedGame.FromSnapshot("Dan", snap, false);
+            second.Score = 500;
+            repo.Upsert(second);
+
+            Assert.Single(repo.LoadAll());
+            Assert.Equal(500, repo.LoadAll()[0].Score);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RestoreSnapshot_RestoresScoreAndBoard()
+    {
+        var engine = new GameEngine(new Random(5), 10, 20);
+        engine.StartNewGame(3);
+        engine.HardDrop();
+        var snapshot = engine.CreateSnapshot();
+
+        var resumed = new GameEngine(new Random(9), 10, 20);
+        resumed.RestoreSnapshot(snapshot);
+
+        Assert.Equal(snapshot.Score, resumed.Score.Score);
+        Assert.Equal(snapshot.Level, resumed.Score.Level);
+        Assert.Equal(snapshot.Cells, resumed.Board.ExportCells());
+        Assert.Equal(GameState.Playing, resumed.State);
+        Assert.NotNull(resumed.CurrentPiece);
+    }
+}

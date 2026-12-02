@@ -9,6 +9,8 @@ public class GameConstantsTests
     {
         Assert.Equal(10, GameConstants.BoardWidth);
         Assert.Equal(20, GameConstants.BoardHeight);
+        Assert.Equal(16, GameConstants.MaxBoardWidth);
+        Assert.Equal(32, GameConstants.MaxBoardHeight);
         Assert.Equal(5, GameConstants.HiddenRows);
         Assert.Equal(30, GameConstants.CellSize);
     }

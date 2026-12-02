@@ -2,6 +2,8 @@
 
 /// <summary>
 /// Scor, nivel, linii eliminate și intervalul de cădere.
+/// Punctele se acordă la plasarea piesei și la eliminarea de linii, nu în timpul căderii.
+/// Viteza crește exponential până la nivelul maxim 10.
 /// </summary>
 public sealed class ScoreManager
 {
@@ -10,8 +12,11 @@ public sealed class ScoreManager
     /// <summary>Scorul curent.</summary>
     public int Score { get; private set; }
 
-    /// <summary>Nivelul curent.</summary>
+    /// <summary>Nivelul curent (1–10).</summary>
     public int Level { get; private set; } = GameConstants.StartLevelMin;
+
+    /// <summary>Nivelul de greutate de la care a început partida.</summary>
+    public int StartLevel => _startLevel;
 
     /// <summary>Numărul total de linii eliminate în partidă.</summary>
     public int TotalLines { get; private set; }
@@ -38,7 +43,28 @@ public sealed class ScoreManager
     }
 
     /// <summary>
-    /// Adaugă punctele pentru 1–5 linii, apoi actualizează nivelul și viteza.
+    /// Restaurează scorul/nivelul dintr-o salvare.
+    /// </summary>
+    public void Restore(int score, int level, int totalLines, int startLevel)
+    {
+        _startLevel = Math.Clamp(startLevel, GameConstants.StartLevelMin, GameConstants.StartLevelMax);
+        Score = Math.Max(0, score);
+        Level = Math.Clamp(level, GameConstants.StartLevelMin, GameConstants.StartLevelMax);
+        TotalLines = Math.Max(0, totalLines);
+        DropIntervalMs = ComputeDropInterval(Level);
+    }
+
+    /// <summary>
+    /// Puncte pentru o piesă tocmai plasată pe tablă.
+    /// </summary>
+    public void AddPiecePlaced()
+    {
+        Score += GameConstants.PiecePlacementPoints;
+        ScoreChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Adaugă punctele pentru 1–5 linii la plasarea unei piese, apoi actualizează nivelul și viteza.
     /// </summary>
     public void AddLineClear(int lines)
     {
@@ -52,7 +78,9 @@ public sealed class ScoreManager
 
         Score += GameConstants.LineClearScores[lines] * Level;
         TotalLines += lines;
-        Level = _startLevel + TotalLines / GameConstants.LinesPerLevel;
+        Level = Math.Min(
+            GameConstants.StartLevelMax,
+            _startLevel + TotalLines / GameConstants.LinesPerLevel);
         DropIntervalMs = ComputeDropInterval(Level);
 
         if (Score != previousScore)
@@ -66,33 +94,25 @@ public sealed class ScoreManager
         }
     }
 
-    /// <summary>Adaugă punctele de soft drop.</summary>
-    public void AddSoftDrop(int cells)
+    /// <summary>
+    /// Interval exponential: nivel 1 = InitialDropIntervalMs, nivel 10 = MinDropIntervalMs.
+    /// </summary>
+    internal static int ComputeDropInterval(int level)
     {
-        if (cells <= 0)
+        var clamped = Math.Clamp(level, GameConstants.StartLevelMin, GameConstants.StartLevelMax);
+        if (clamped <= GameConstants.StartLevelMin)
         {
-            return;
+            return GameConstants.InitialDropIntervalMs;
         }
 
-        Score += cells * GameConstants.SoftDropPointsPerCell;
-        ScoreChanged?.Invoke();
-    }
-
-    /// <summary>Adaugă punctele de hard drop.</summary>
-    public void AddHardDrop(int cells)
-    {
-        if (cells <= 0)
+        if (clamped >= GameConstants.StartLevelMax)
         {
-            return;
+            return GameConstants.MinDropIntervalMs;
         }
 
-        Score += cells * GameConstants.HardDropPointsPerCell;
-        ScoreChanged?.Invoke();
-    }
-
-    private static int ComputeDropInterval(int level)
-    {
-        var interval = (int)(GameConstants.InitialDropIntervalMs * Math.Pow(0.9, level - 1));
-        return Math.Max(GameConstants.MinDropIntervalMs, interval);
+        var t = (clamped - 1) / (double)(GameConstants.StartLevelMax - 1);
+        var ratio = GameConstants.MinDropIntervalMs / (double)GameConstants.InitialDropIntervalMs;
+        var interval = GameConstants.InitialDropIntervalMs * Math.Pow(ratio, t);
+        return Math.Max(GameConstants.MinDropIntervalMs, (int)Math.Round(interval));
     }
 }

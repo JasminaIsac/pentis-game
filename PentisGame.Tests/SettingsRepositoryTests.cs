@@ -1,0 +1,68 @@
+using PentisGame.Core;
+using PentisGame.Data;
+using PentisGame.Data.Models;
+
+namespace PentisGame.Tests;
+
+public class SettingsRepositoryTests
+{
+    [Fact]
+    public void SaveAndLoad_RoundTripsNewOptions()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "PentisSettings_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var repo = new SettingsRepository(dir);
+            var settings = new GameSettings
+            {
+                Fullscreen = true,
+                DemoEnabled = false,
+                BoardWidth = 14,
+                BoardHeight = 28,
+                StartLevel = 3,
+            };
+
+            repo.Save(settings);
+            var loaded = repo.Load();
+
+            Assert.True(loaded.Fullscreen);
+            Assert.False(loaded.DemoEnabled);
+            Assert.Equal(14, loaded.BoardWidth);
+            Assert.Equal(28, loaded.BoardHeight);
+            Assert.Equal(3, loaded.StartLevel);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Load_MissingFile_ReturnsDefaults()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "PentisSettings_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var loaded = new SettingsRepository(dir).Load();
+            Assert.Equal(GameConstants.BoardWidth, loaded.BoardWidth);
+            Assert.Equal(GameConstants.BoardHeight, loaded.BoardHeight);
+            Assert.True(loaded.DemoEnabled);
+            Assert.False(loaded.Fullscreen);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Clamp_LimitsBoardSize()
+    {
+        var settings = new GameSettings { BoardWidth = 99, BoardHeight = 1 };
+        settings.Clamp();
+        Assert.Equal(GameConstants.MaxBoardWidth, settings.BoardWidth);
+        Assert.Equal(GameConstants.BoardHeight, settings.BoardHeight);
+    }
+}
