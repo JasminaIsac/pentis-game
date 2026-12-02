@@ -5,11 +5,17 @@
 /// </summary>
 public static class GameConstants
 {
-    /// <summary>Numărul de coloane ale puțului.</summary>
+    /// <summary>Numărul minim (și implicit) de coloane ale puțului.</summary>
     public const int BoardWidth = 10;
 
-    /// <summary>Numărul de rânduri vizibile ale puțului.</summary>
+    /// <summary>Numărul minim (și implicit) de rânduri vizibile ale puțului.</summary>
     public const int BoardHeight = 20;
+
+    /// <summary>Lățimea maximă a puțului (coloane).</summary>
+    public const int MaxBoardWidth = 16;
+
+    /// <summary>Înălțimea maximă vizibilă a puțului (rânduri).</summary>
+    public const int MaxBoardHeight = 32;
 
     /// <summary>Rânduri ascunse deasupra zonei vizibile, pentru apariția piesei.</summary>
     public const int HiddenRows = 5;
@@ -26,17 +32,11 @@ public static class GameConstants
     /// <summary>Intervalul de cădere la nivel 1, în milisecunde.</summary>
     public const int InitialDropIntervalMs = 800;
 
-    /// <summary>Intervalul minim de cădere, în milisecunde.</summary>
+    /// <summary>Intervalul de cădere la nivel maxim (10), în milisecunde.</summary>
     public const int MinDropIntervalMs = 100;
 
     /// <summary>Linii eliminate necesare pentru a crește nivelul.</summary>
     public const int LinesPerLevel = 10;
-
-    /// <summary>Puncte acordate pentru fiecare celulă parcursă cu soft drop.</summary>
-    public const int SoftDropPointsPerCell = 1;
-
-    /// <summary>Puncte acordate pentru fiecare celulă parcursă cu hard drop.</summary>
-    public const int HardDropPointsPerCell = 2;
 
     /// <summary>Lungimea maximă a numelui din clasament.</summary>
     public const int MaxNameLength = 12;
@@ -58,6 +58,9 @@ public static class GameConstants
 
     /// <summary>Durata evidențierii liniilor eliminate, în milisecunde.</summary>
     public const int LineClearFlashMs = 200;
+
+    /// <summary>Puncte de bază la fiecare piesă plasată (fără eliminare de linii).</summary>
+    public const int PiecePlacementPoints = 10;
 
     /// <summary>
     /// Punctele pentru liniile eliminate. Indexul este numărul de linii (0–5).

@@ -1,0 +1,177 @@
+using PentisGame.Core;
+using PentisGame.Data;
+
+namespace PentisGame.UI.Forms;
+
+/// <summary>
+/// Cerere nume + parolă înainte de un joc nou.
+/// </summary>
+internal sealed class NameEntryView : UserControl
+{
+    private readonly IAppHost _host;
+    private readonly Panel _content;
+    private readonly TextBox _nameBox;
+    private readonly TextBox _keywordBox;
+    private readonly TextBox _confirmBox;
+
+    public NameEntryView(IAppHost host)
+    {
+        _host = host;
+        Dock = DockStyle.Fill;
+        BackColor = Color.FromArgb(24, 24, 28);
+        Font = new Font("Segoe UI", 12F);
+
+        _content = new Panel
+        {
+            Size = new Size(420, 380),
+            BackColor = Color.FromArgb(24, 24, 28),
+        };
+        Controls.Add(_content);
+
+        _content.Controls.Add(new Label
+        {
+            Text = "Joc nou",
+            Bounds = new Rectangle(0, 16, 420, 36),
+            TextAlign = ContentAlignment.MiddleCenter,
+            Font = new Font(Font.FontFamily, 18F, FontStyle.Bold),
+            ForeColor = Color.White,
+        });
+
+        _content.Controls.Add(new Label
+        {
+            Text = "Nume jucător:",
+            Bounds = new Rectangle(40, 64, 340, 24),
+            ForeColor = Color.FromArgb(180, 180, 190),
+        });
+
+        _nameBox = new TextBox
+        {
+            Bounds = new Rectangle(40, 92, 340, 32),
+            MaxLength = GameConstants.MaxNameLength,
+            BackColor = Color.FromArgb(48, 48, 56),
+            ForeColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle,
+        };
+        _content.Controls.Add(_nameBox);
+
+        _content.Controls.Add(new Label
+        {
+            Text = "Parolă:",
+            Bounds = new Rectangle(40, 140, 340, 24),
+            ForeColor = Color.FromArgb(180, 180, 190),
+        });
+
+        _keywordBox = new TextBox
+        {
+            Bounds = new Rectangle(40, 168, 340, 32),
+            UseSystemPasswordChar = true,
+            BackColor = Color.FromArgb(48, 48, 56),
+            ForeColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle,
+        };
+        _content.Controls.Add(_keywordBox);
+
+        _content.Controls.Add(new Label
+        {
+            Text = "Confirmă parola:",
+            Bounds = new Rectangle(40, 212, 340, 24),
+            ForeColor = Color.FromArgb(180, 180, 190),
+        });
+
+        _confirmBox = new TextBox
+        {
+            Bounds = new Rectangle(40, 240, 340, 32),
+            UseSystemPasswordChar = true,
+            BackColor = Color.FromArgb(48, 48, 56),
+            ForeColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle,
+        };
+        _confirmBox.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                Start();
+            }
+        };
+        _content.Controls.Add(_confirmBox);
+
+        _content.Controls.Add(CreateButton("Începe", 40, 300, (_, _) => Start()));
+        _content.Controls.Add(CreateButton("Înapoi", 220, 300, (_, _) => _host.ShowMenu()));
+
+        Resize += (_, _) => CenterContent();
+        Load += (_, _) =>
+        {
+            CenterContent();
+            _nameBox.Focus();
+        };
+        CenterContent();
+    }
+
+    private void Start()
+    {
+        var name = _nameBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            MessageBox.Show(
+                _host.Shell,
+                "Introdu un nume pentru a începe.",
+                "Nume",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            _nameBox.Focus();
+            return;
+        }
+
+        var keyword = _keywordBox.Text;
+        if (string.IsNullOrWhiteSpace(keyword))
+        {
+            MessageBox.Show(
+                _host.Shell,
+                "Introdu o parolă.",
+                "Parolă",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            _keywordBox.Focus();
+            return;
+        }
+
+        if (keyword != _confirmBox.Text)
+        {
+            MessageBox.Show(
+                _host.Shell,
+                "Parolele nu coincid.",
+                "Parolă",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            _confirmBox.Focus();
+            return;
+        }
+
+        var (salt, hash) = KeywordProtector.HashKeyword(keyword);
+        _host.ShowGame(name, salt, hash);
+    }
+
+    private void CenterContent()
+    {
+        _content.Location = new Point(
+            Math.Max(0, (ClientSize.Width - _content.Width) / 2),
+            Math.Max(0, (ClientSize.Height - _content.Height) / 2));
+    }
+
+    private static Button CreateButton(string text, int left, int top, EventHandler onClick)
+    {
+        var button = new Button
+        {
+            Text = text,
+            Bounds = new Rectangle(left, top, 160, 40),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(48, 48, 56),
+            ForeColor = Color.White,
+            UseVisualStyleBackColor = false,
+        };
+        button.FlatAppearance.BorderColor = Color.FromArgb(90, 90, 100);
+        button.Click += onClick;
+        return button;
+    }
+}

@@ -40,23 +40,27 @@ public sealed class BoardRenderer : IDisposable
 
         g.FillRectangle(_boardBrush, area);
 
-        var cell = GameConstants.CellSize;
-        for (var row = 0; row <= GameConstants.BoardHeight; row++)
+        var width = engine.Board.Width;
+        var height = engine.Board.VisibleHeight;
+        var cellW = area.Width / (float)width;
+        var cellH = area.Height / (float)height;
+
+        for (var row = 0; row <= height; row++)
         {
-            var y = area.Top + row * cell;
+            var y = area.Top + row * cellH;
             g.DrawLine(_gridPen, area.Left, y, area.Right, y);
         }
 
-        for (var col = 0; col <= GameConstants.BoardWidth; col++)
+        for (var col = 0; col <= width; col++)
         {
-            var x = area.Left + col * cell;
+            var x = area.Left + col * cellW;
             g.DrawLine(_gridPen, x, area.Top, x, area.Bottom);
         }
 
         for (var boardRow = GameConstants.HiddenRows; boardRow < engine.Board.TotalRows; boardRow++)
         {
             var visibleRow = boardRow - GameConstants.HiddenRows;
-            for (var col = 0; col < GameConstants.BoardWidth; col++)
+            for (var col = 0; col < width; col++)
             {
                 var value = engine.Board.GetCell(col, boardRow);
                 if (value == PentominoCatalog.EmptyCell)
@@ -64,7 +68,7 @@ public sealed class BoardRenderer : IDisposable
                     continue;
                 }
 
-                DrawCell(g, area, col, visibleRow, value);
+                DrawCell(g, area, col, visibleRow, value, cellW, cellH);
             }
         }
 
@@ -78,7 +82,7 @@ public sealed class BoardRenderer : IDisposable
                     continue;
                 }
 
-                DrawCell(g, area, x, y - GameConstants.HiddenRows, colorId);
+                DrawCell(g, area, x, y - GameConstants.HiddenRows, colorId, cellW, cellH);
             }
         }
     }
@@ -96,7 +100,7 @@ public sealed class BoardRenderer : IDisposable
 
         var shape = PentominoCatalog.GetShape(type.Value);
         var size = shape.GetLength(0);
-        var mini = Math.Max(12, Math.Min(box.Width, box.Height) / (size + 1));
+        var mini = Math.Max(10, Math.Min(box.Width, box.Height) / (size + 1));
 
         var occupied = new List<(int Col, int Row)>();
         for (var row = 0; row < size; row++)
@@ -162,19 +166,25 @@ public sealed class BoardRenderer : IDisposable
         _disposed = true;
     }
 
-    private void DrawCell(Graphics g, Rectangle area, int col, int visibleRow, int colorId)
+    private void DrawCell(
+        Graphics g,
+        Rectangle area,
+        int col,
+        int visibleRow,
+        int colorId,
+        float cellW,
+        float cellH)
     {
-        var cell = GameConstants.CellSize;
-        var rect = new Rectangle(
-            area.Left + col * cell,
-            area.Top + visibleRow * cell,
-            cell,
-            cell);
-
         if (!_pieceBrushes.TryGetValue(colorId, out var brush))
         {
             return;
         }
+
+        var rect = new Rectangle(
+            area.Left + (int)(col * cellW),
+            area.Top + (int)(visibleRow * cellH),
+            Math.Max(1, (int)cellW),
+            Math.Max(1, (int)cellH));
 
         g.FillRectangle(brush, rect);
         g.DrawRectangle(_cellBorderPen, rect);

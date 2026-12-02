@@ -19,6 +19,19 @@ public sealed class PieceFactory
     /// <summary>Golește coada; următoarea extragere începe un sac nou.</summary>
     public void Reset() => _queue.Clear();
 
+    /// <summary>Copie tipurile rămase în sac (fără a genera sacuri noi).</summary>
+    public IReadOnlyList<PentominoType> SnapshotQueue() => _queue.ToArray();
+
+    /// <summary>Înlocuiește coada cu tipurile salvate.</summary>
+    public void RestoreQueue(IEnumerable<PentominoType> types)
+    {
+        _queue.Clear();
+        foreach (var type in types)
+        {
+            _queue.Enqueue(type);
+        }
+    }
+
     /// <summary>Scoate următorul tip din sac.</summary>
     public PentominoType GetNext()
     {
@@ -39,10 +52,11 @@ public sealed class PieceFactory
     /// <summary>
     /// Construiește o piesă la rotația 0, Y = 0, X centrat pe lățimea puțului.
     /// </summary>
-    public Pentomino Create(PentominoType type)
+    public Pentomino Create(PentominoType type, int boardWidth = GameConstants.BoardWidth)
     {
         var size = PentominoCatalog.GetSize(type);
-        var x = (GameConstants.BoardWidth - size) / 2;
+        var width = Math.Max(size, boardWidth);
+        var x = (width - size) / 2;
         return new Pentomino(type, x, y: 0);
     }
 
