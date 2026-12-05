@@ -1,77 +1,148 @@
 namespace PentisGame.Core;
 
 /// <summary>
-/// Umple puțul la începutul partidei în funcție de nivelul de greutate:
-/// piesele cad de jos în sus (ca un hard drop), aleatoriu pe orizontală,
-/// preferabil lipite de cele deja așezate.
+/// Umple puțul la începutul partidei până la un procent din <em>înălțimea</em> vizibilă.
+/// 50% pe o tablă 10×20 ≈ jumătatea de jos a tablei; pe 16×32 tot ~50% din înălțime.
 /// </summary>
 public static class StartingBoardSeeder
 {
     /// <summary>
-    /// Numărul de piese pre-așezate: crește cu nivelul și cu aria tablei
-    /// (față de tabla de referință 10×20), ca greutatea să fie comparabilă.
+    /// Câte rânduri de la bază trebuie acoperite: <paramref name="fillPercent"/> din înălțimea vizibilă.
     /// </summary>
-    public static int PieceCountForLevel(
-        int difficultyLevel,
-        int boardWidth = GameConstants.BoardWidth,
+    public static int TargetFillRows(
+        int fillPercent,
         int boardHeight = GameConstants.BoardHeight)
     {
-        var level = Math.Clamp(difficultyLevel, GameConstants.StartLevelMin, GameConstants.StartLevelMax);
-        var baseCount = level - 1;
-        if (baseCount <= 0)
+        var percent = ClampFillPercent(fillPercent);
+        if (percent <= 0)
         {
             return 0;
         }
 
-        var width = Math.Clamp(boardWidth, GameConstants.BoardWidth, GameConstants.MaxBoardWidth);
         var height = Math.Clamp(boardHeight, GameConstants.BoardHeight, GameConstants.MaxBoardHeight);
-        var refArea = GameConstants.BoardWidth * GameConstants.BoardHeight;
-        var area = width * height;
-        var scaled = baseCount * (area / (double)refArea);
-        return Math.Max(1, (int)Math.Round(scaled));
+        return Math.Max(1, (int)Math.Round(height * (percent / 100.0)));
     }
 
     /// <summary>
-    /// Scrie piesele de start în puț. Nu acordă scor; liniile complete accidentale se curăță.
+    /// Toleranța pe înălțime (± câteva procente din tabla vizibilă).
     /// </summary>
-    public static void Seed(Board board, int difficultyLevel, Random random)
+    public static int FillHeightTolerance(int boardHeight = GameConstants.BoardHeight)
     {
-        var count = PieceCountForLevel(difficultyLevel, board.Width, board.VisibleHeight);
-        if (count <= 0)
+        var height = Math.Clamp(boardHeight, GameConstants.BoardHeight, GameConstants.MaxBoardHeight);
+        return Math.Max(1, (int)Math.Round(height * 0.05));
+    }
+
+    /// <summary>
+    /// Înălțimea curentă a grămezii, măsurată de la baza tablei (în rânduri).
+    /// </summary>
+    public static int MeasureFillHeight(Board board)
+    {
+        var bottom = board.TotalRows - 1;
+        var top = bottom + 1;
+        var found = false;
+        for (var y = 0; y <= bottom; y++)
+        {
+            for (var x = 0; x < board.Width; x++)
+            {
+                if (board.GetCell(x, y) != PentominoCatalog.EmptyCell)
+                {
+                    top = y;
+                    found = true;
+                    break;
+                }
+            }
+
+            if (found)
+            {
+                break;
+            }
+        }
+
+        return found ? bottom - top + 1 : 0;
+    }
+
+    /// <summary>
+    /// Scrie piese de jos în sus până când înălțimea grămezii e ~procentul cerut (± toleranță).
+    /// </summary>
+    public static void Seed(Board board, int fillPercent, Random random)
+    {
+        var targetRows = TargetFillRows(fillPercent, board.VisibleHeight);
+        if (targetRows <= 0)
         {
             return;
         }
+
+        var tolerance = FillHeightTolerance(board.VisibleHeight);
+        var maxHeight = targetRows + tolerance;
+        var minAcceptable = Math.Max(1, targetRows - tolerance);
+
+        // Cel mai înalt Y permis (Y mic = spre sus): baza − maxHeight + 1.
+        var bottom = board.TotalRows - 1;
+        var minAllowedY = bottom - maxHeight + 1;
+        var spawnSafeMinY = GameConstants.HiddenRows + 4;
+        minAllowedY = Math.Max(minAllowedY, spawnSafeMinY);
 
         var occupied = new HashSet<(int X, int Y)>();
         var types = Enum.GetValues<PentominoType>();
         Shuffle(types, random);
 
-        // Nu urcăm în zona de spawn.
-        var spawnSafeMinY = GameConstants.HiddenRows + 4;
-
-        for (var i = 0; i < count; i++)
+        var maxAttempts = Math.Max(60, targetRows * board.Width);
+        for (var attempt = 0; attempt < maxAttempts; attempt++)
         {
+            if (MeasureFillHeight(board) >= minAcceptable)
+            {
+                break;
+            }
+
             var placed = false;
             for (var t = 0; t < types.Length && !placed; t++)
             {
                 placed = TryPlacePieceBottomUp(
                     board,
-                    types[(i + t) % types.Length],
+                    types[(attempt + t) % types.Length],
                     occupied,
-                    spawnSafeMinY,
-                    preferAdjacent: i > 0,
+                    minAllowedY,
+                    preferAdjacent: occupied.Count > 0,
                     random);
+            }
+
+            if (!placed)
+            {
+                break;
             }
         }
 
         board.ClearFullLines();
     }
 
+    /// <summary>Normalizează procentul la una din valorile permise (0–75).</summary>
+    public static int ClampFillPercent(int fillPercent)
+    {
+        if (fillPercent <= 0)
+        {
+            return 0;
+        }
+
+        var best = GameConstants.BoardFillPercentOptions[0];
+        var bestDistance = int.MaxValue;
+        foreach (var option in GameConstants.BoardFillPercentOptions)
+        {
+            var distance = Math.Abs(option - fillPercent);
+            if (distance < bestDistance)
+            {
+                best = option;
+                bestDistance = distance;
+            }
+        }
+
+        return Math.Min(best, GameConstants.MaxBoardFillPercent);
+    }
+
     private static bool TryPlacePieceBottomUp(
         Board board,
         PentominoType type,
         HashSet<(int X, int Y)> occupied,
-        int spawnSafeMinY,
+        int minAllowedY,
         bool preferAdjacent,
         Random random)
     {
@@ -90,7 +161,7 @@ public static class StartingBoardSeeder
                 }
 
                 var cells = dropped.GetCells();
-                if (cells.Any(c => c.Y < spawnSafeMinY) || WouldFillAnyRow(board, dropped))
+                if (cells.Any(c => c.Y < minAllowedY) || WouldFillAnyRow(board, dropped))
                 {
                     continue;
                 }
@@ -117,7 +188,6 @@ public static class StartingBoardSeeder
             }
         }
 
-        // Preferă piesele cât mai jos (BottomY mare).
         var maxBottom = pool.Max(c => c.BottomY);
         var bottomMost = pool.Where(c => c.BottomY >= maxBottom - 1).ToList();
         var pick = bottomMost[random.Next(bottomMost.Count)];
@@ -131,9 +201,6 @@ public static class StartingBoardSeeder
         return true;
     }
 
-    /// <summary>
-    /// Plasează piesa cât mai sus e nevoie, apoi o coboară până se sprijină pe podea / pe alte piese.
-    /// </summary>
     private static Pentomino? DropToRest(Board board, PentominoType type, int x, int rotations)
     {
         var piece = new Pentomino(type, x, 0);
@@ -142,7 +209,6 @@ public static class StartingBoardSeeder
             piece.RotateClockwise();
         }
 
-        // Caută primul Y de unde piesa e validă, apoi coboară.
         var foundStart = false;
         for (var y = 0; y < board.TotalRows; y++)
         {

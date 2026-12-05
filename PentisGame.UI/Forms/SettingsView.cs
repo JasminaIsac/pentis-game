@@ -25,12 +25,13 @@ internal sealed class SettingsView : UserControl
     private readonly CheckBox _fullscreenCheck;
     private readonly CheckBox _demoCheck;
     private readonly ComboBox? _boardSizeCombo;
+    private readonly ComboBox? _fillCombo;
     private readonly NumericUpDown? _difficultyUpDown;
     private readonly Panel _content;
 
     /// <param name="onFinished">Apelat la Salvează / Înapoi.</param>
     /// <param name="allowPreGameOptions">
-    /// True din meniul principal (greutate + tablă). False din pauză — doar opțiuni de partidă.
+    /// True din meniul principal (greutate, umplere, tablă). False din pauză / continuare.
     /// </param>
     public SettingsView(Form owner, Action onFinished, bool allowPreGameOptions = true)
     {
@@ -47,7 +48,7 @@ internal sealed class SettingsView : UserControl
 
         _content = new Panel
         {
-            Size = new Size(460, allowPreGameOptions ? 480 : 320),
+            Size = new Size(460, allowPreGameOptions ? 560 : 320),
             BackColor = Color.FromArgb(24, 24, 28),
         };
         Controls.Add(_content);
@@ -85,10 +86,34 @@ internal sealed class SettingsView : UserControl
             _boardSizeCombo.SelectedIndex = IndexOfPreset(_draft.BoardWidth, _draft.BoardHeight);
             _content.Controls.Add(_boardSizeCombo);
 
-            _content.Controls.Add(CreateLabel("Nivel de greutate (înainte de Joc nou)", 220));
+            _content.Controls.Add(CreateLabel("Umplerea tablei la Joc nou", 220));
+            _fillCombo = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Bounds = new Rectangle(40, 248, 380, 28),
+                BackColor = Color.FromArgb(48, 48, 56),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+            };
+            foreach (var percent in GameConstants.BoardFillPercentOptions)
+            {
+                _fillCombo.Items.Add($"{percent}%");
+            }
+
+            _fillCombo.SelectedIndex = IndexOfFill(_draft.BoardFillPercent);
+            _content.Controls.Add(_fillCombo);
+
+            var fillHint = new Label
+            {
+                Bounds = new Rectangle(40, 284, 380, 40),
+                ForeColor = Color.FromArgb(180, 180, 190),
+            };
+            _content.Controls.Add(fillHint);
+
+            _content.Controls.Add(CreateLabel("Nivel de greutate (viteză inițială)", 332));
             _difficultyUpDown = new NumericUpDown
             {
-                Bounds = new Rectangle(40, 248, 120, 28),
+                Bounds = new Rectangle(40, 360, 120, 28),
                 Minimum = GameConstants.StartLevelMin,
                 Maximum = GameConstants.StartLevelMax,
                 Value = _draft.StartLevel,
@@ -99,38 +124,41 @@ internal sealed class SettingsView : UserControl
 
             var difficultyHint = new Label
             {
-                Bounds = new Rectangle(40, 284, 380, 48),
+                Bounds = new Rectangle(40, 396, 380, 40),
                 ForeColor = Color.FromArgb(180, 180, 190),
+                Text = "Nivelul de start setează viteza. Progresul pe scor pornește de aici\n(nu primești avantaj față de cineva ajuns aici din nivel 1).",
             };
             _content.Controls.Add(difficultyHint);
-            void RefreshHint()
+
+            void RefreshFillHint()
             {
-                var level = (int)_difficultyUpDown.Value;
+                var percent = GameConstants.BoardFillPercentOptions[
+                    Math.Clamp(_fillCombo.SelectedIndex, 0, GameConstants.BoardFillPercentOptions.Count - 1)];
                 var preset = BoardPresets[Math.Clamp(_boardSizeCombo.SelectedIndex, 0, BoardPresets.Length - 1)];
-                var pieces = StartingBoardSeeder.PieceCountForLevel(level, preset.Width, preset.Height);
-                difficultyHint.Text = pieces == 0
-                    ? "Nivel 1: tablă goală, viteză normală."
-                    : $"Nivel {level}: ~{pieces} piese pe tablă (scalate după mărime) + viteză mai mare.";
+                var rows = StartingBoardSeeder.TargetFillRows(percent, preset.Height);
+                fillHint.Text = percent == 0
+                    ? "Tabla începe goală."
+                    : $"~{percent}% din înălțime (~{rows} din {preset.Height} rânduri pe {preset.Width}×{preset.Height}).";
             }
 
-            _difficultyUpDown.ValueChanged += (_, _) => RefreshHint();
-            _boardSizeCombo.SelectedIndexChanged += (_, _) => RefreshHint();
-            RefreshHint();
+            _fillCombo.SelectedIndexChanged += (_, _) => RefreshFillHint();
+            _boardSizeCombo.SelectedIndexChanged += (_, _) => RefreshFillHint();
+            RefreshFillHint();
 
             var hint = new Label
             {
-                Text = "Tabla și greutatea se aplică la următorul „Joc nou”.\nF11 comută ecranul complet în timpul partidei.",
-                Bounds = new Rectangle(40, 340, 380, 48),
+                Text = "Tabla, umplerea și greutatea se aplică doar la „Joc nou”.\nNu pot fi schimbate la Continua / în timpul partidei.",
+                Bounds = new Rectangle(40, 444, 380, 48),
                 ForeColor = Color.FromArgb(180, 180, 190),
             };
             _content.Controls.Add(hint);
-            buttonsTop = 410;
+            buttonsTop = 500;
         }
         else
         {
             var hint = new Label
             {
-                Text = "Greutatea și dimensiunea tablei se aleg din meniu,\nînainte de „Joc nou”.\nF11 comută ecranul complet în partidă.",
+                Text = "Umplerea, greutatea și dimensiunea tablei se aleg din meniu,\nînainte de „Joc nou”.\nF11 comută ecranul complet în partidă.",
                 Bounds = new Rectangle(40, 148, 380, 64),
                 ForeColor = Color.FromArgb(180, 180, 190),
             };
@@ -194,9 +222,14 @@ internal sealed class SettingsView : UserControl
         _draft.Fullscreen = _fullscreenCheck.Checked;
         _draft.DemoEnabled = _demoCheck.Checked;
 
-        if (_allowPreGameOptions && _difficultyUpDown is not null && _boardSizeCombo is not null)
+        if (_allowPreGameOptions &&
+            _difficultyUpDown is not null &&
+            _boardSizeCombo is not null &&
+            _fillCombo is not null)
         {
             _draft.StartLevel = (int)_difficultyUpDown.Value;
+            _draft.BoardFillPercent = GameConstants.BoardFillPercentOptions[
+                Math.Clamp(_fillCombo.SelectedIndex, 0, GameConstants.BoardFillPercentOptions.Count - 1)];
             var preset = BoardPresets[Math.Clamp(_boardSizeCombo.SelectedIndex, 0, BoardPresets.Length - 1)];
             _draft.BoardWidth = preset.Width;
             _draft.BoardHeight = preset.Height;
@@ -227,6 +260,20 @@ internal sealed class SettingsView : UserControl
         for (var i = 0; i < BoardPresets.Length; i++)
         {
             if (BoardPresets[i].Width == width && BoardPresets[i].Height == height)
+            {
+                return i;
+            }
+        }
+
+        return 0;
+    }
+
+    private static int IndexOfFill(int percent)
+    {
+        var clamped = StartingBoardSeeder.ClampFillPercent(percent);
+        for (var i = 0; i < GameConstants.BoardFillPercentOptions.Count; i++)
+        {
+            if (GameConstants.BoardFillPercentOptions[i] == clamped)
             {
                 return i;
             }

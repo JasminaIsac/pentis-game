@@ -14,9 +14,14 @@ public sealed class GameSettings
     public bool GhostEnabled { get; set; } = true;
 
     /// <summary>
-    /// Nivelul de greutate (1–10): viteză mai mare și mai multe piese deja pe tablă.
+    /// Nivelul de greutate (1–10): viteză inițială. Progresul pe scor pornește de aici.
     /// </summary>
     public int StartLevel { get; set; } = GameConstants.StartLevelMin;
+
+    /// <summary>
+    /// Procent din înălțimea tablei umplut de la bază la „Joc nou” (0, 25, 50 sau 75).
+    /// </summary>
+    public int BoardFillPercent { get; set; }
 
     /// <summary>Tema de culori.</summary>
     public string Theme { get; set; } = "dark";
@@ -39,6 +44,7 @@ public sealed class GameSettings
     public void Clamp()
     {
         StartLevel = Math.Clamp(StartLevel, GameConstants.StartLevelMin, GameConstants.StartLevelMax);
+        BoardFillPercent = StartingBoardSeeder.ClampFillPercent(BoardFillPercent);
         BoardWidth = Math.Clamp(BoardWidth, GameConstants.BoardWidth, GameConstants.MaxBoardWidth);
         BoardHeight = Math.Clamp(BoardHeight, GameConstants.BoardHeight, GameConstants.MaxBoardHeight);
         if (string.IsNullOrWhiteSpace(Theme))
@@ -53,6 +59,7 @@ public sealed class GameSettings
         SoundEnabled = SoundEnabled,
         GhostEnabled = GhostEnabled,
         StartLevel = StartLevel,
+        BoardFillPercent = BoardFillPercent,
         Theme = Theme,
         BoardWidth = BoardWidth,
         BoardHeight = BoardHeight,

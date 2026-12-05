@@ -2,8 +2,8 @@
 
 /// <summary>
 /// Scor, nivel, linii eliminate și intervalul de cădere.
-/// Punctele se acordă la plasarea piesei și la eliminarea de linii, nu în timpul căderii.
-/// Viteza crește exponential până la nivelul maxim 10.
+/// Trecerea de nivel cere un prag tot mai mare (creștere exponentială),
+/// pornind de la nivelul de greutate ales la începutul partidei.
 /// </summary>
 public sealed class ScoreManager
 {
@@ -24,11 +24,61 @@ public sealed class ScoreManager
     /// <summary>Intervalul de cădere pentru nivelul curent, în milisecunde.</summary>
     public int DropIntervalMs { get; private set; } = GameConstants.InitialDropIntervalMs;
 
+    /// <summary>
+    /// Puncte rămase până la nivelul următor.
+    /// 0 când nivelul este maxim.
+    /// </summary>
+    public int PointsToNextLevel
+    {
+        get
+        {
+            if (Level >= GameConstants.StartLevelMax)
+            {
+                return 0;
+            }
+
+            var spent = CumulativePointsToReach(_startLevel, Level);
+            var needForNext = PointsToAdvanceFrom(Level);
+            return needForNext - (Score - spent);
+        }
+    }
+
     /// <summary>Ridicat doar când scorul se schimbă.</summary>
     public event Action? ScoreChanged;
 
     /// <summary>Ridicat doar când nivelul se schimbă.</summary>
     public event Action? LevelChanged;
+
+    /// <summary>
+    /// Punctele necesare cât timp ești pe <paramref name="level"/> ca să treci la nivelul următor.
+    /// </summary>
+    public static int PointsToAdvanceFrom(int level)
+    {
+        var clamped = Math.Clamp(level, GameConstants.StartLevelMin, GameConstants.StartLevelMax - 1);
+        return (int)Math.Round(
+            GameConstants.LevelScoreBase * Math.Pow(GameConstants.LevelScoreGrowth, clamped - 1));
+    }
+
+    /// <summary>
+    /// Scorul total necesar ca, pornind de la <paramref name="startLevel"/>, să ajungi la <paramref name="targetLevel"/>.
+    /// </summary>
+    public static int CumulativePointsToReach(int startLevel, int targetLevel)
+    {
+        var start = Math.Clamp(startLevel, GameConstants.StartLevelMin, GameConstants.StartLevelMax);
+        var target = Math.Clamp(targetLevel, GameConstants.StartLevelMin, GameConstants.StartLevelMax);
+        if (target <= start)
+        {
+            return 0;
+        }
+
+        var total = 0;
+        for (var level = start; level < target; level++)
+        {
+            total += PointsToAdvanceFrom(level);
+        }
+
+        return total;
+    }
 
     /// <summary>
     /// Resetează scorul la 0 și pornește de la nivelul cerut (1–10).
@@ -37,20 +87,21 @@ public sealed class ScoreManager
     {
         _startLevel = Math.Clamp(startLevel, GameConstants.StartLevelMin, GameConstants.StartLevelMax);
         Score = 0;
-        Level = _startLevel;
         TotalLines = 0;
+        ApplyLevelFromScore();
         DropIntervalMs = ComputeDropInterval(Level);
     }
 
     /// <summary>
-    /// Restaurează scorul/nivelul dintr-o salvare.
+    /// Restaurează scorul dintr-o salvare. Nivelul se recalculează din scor și nivelul de start.
     /// </summary>
     public void Restore(int score, int level, int totalLines, int startLevel)
     {
+        _ = level;
         _startLevel = Math.Clamp(startLevel, GameConstants.StartLevelMin, GameConstants.StartLevelMax);
         Score = Math.Max(0, score);
-        Level = Math.Clamp(level, GameConstants.StartLevelMin, GameConstants.StartLevelMax);
         TotalLines = Math.Max(0, totalLines);
+        ApplyLevelFromScore();
         DropIntervalMs = ComputeDropInterval(Level);
     }
 
@@ -59,12 +110,30 @@ public sealed class ScoreManager
     /// </summary>
     public void AddPiecePlaced()
     {
-        Score += GameConstants.PiecePlacementPoints;
-        ScoreChanged?.Invoke();
+        AddScore(GameConstants.PiecePlacementPoints);
     }
 
     /// <summary>
-    /// Adaugă punctele pentru 1–5 linii la plasarea unei piese, apoi actualizează nivelul și viteza.
+    /// Bonus săgeată: +1 o singură dată la plasare (fără Spațiu).
+    /// </summary>
+    public void AddArrowBonus() => AddScore(GameConstants.ArrowBonusPoints);
+
+    /// <summary>
+    /// Bonus Spațiu: +2 o singură dată la plasare (în locul bonusului de săgeată).
+    /// </summary>
+    public void AddHardDrop() => AddScore(GameConstants.HardDropPoints);
+
+    /// <summary>Compatibilitate teste: adaugă N puncte.</summary>
+    internal void AddPointsForTests(int points)
+    {
+        if (points > 0)
+        {
+            AddScore(points);
+        }
+    }
+
+    /// <summary>
+    /// Adaugă punctele pentru 1–5 linii, apoi actualizează nivelul și viteza.
     /// </summary>
     public void AddLineClear(int lines)
     {
@@ -73,29 +142,14 @@ public sealed class ScoreManager
             throw new ArgumentOutOfRangeException(nameof(lines), lines, "Numărul de linii trebuie să fie între 1 și 5.");
         }
 
-        var previousScore = Score;
-        var previousLevel = Level;
-
-        Score += GameConstants.LineClearScores[lines] * Level;
         TotalLines += lines;
-        Level = Math.Min(
-            GameConstants.StartLevelMax,
-            _startLevel + TotalLines / GameConstants.LinesPerLevel);
-        DropIntervalMs = ComputeDropInterval(Level);
-
-        if (Score != previousScore)
-        {
-            ScoreChanged?.Invoke();
-        }
-
-        if (Level != previousLevel)
-        {
-            LevelChanged?.Invoke();
-        }
+        AddScore(GameConstants.LineClearScores[lines] * Level);
     }
 
     /// <summary>
-    /// Interval exponential: nivel 1 = InitialDropIntervalMs, nivel 10 = MinDropIntervalMs.
+    /// Interval de cădere exponential cu nivelul:
+    /// viteza crește de ~<see cref="GameConstants.DropIntervalGrowth"/> ori la fiecare nivel,
+    /// de la <see cref="GameConstants.InitialDropIntervalMs"/> la <see cref="GameConstants.MinDropIntervalMs"/>.
     /// </summary>
     internal static int ComputeDropInterval(int level)
     {
@@ -110,9 +164,46 @@ public sealed class ScoreManager
             return GameConstants.MinDropIntervalMs;
         }
 
-        var t = (clamped - 1) / (double)(GameConstants.StartLevelMax - 1);
-        var ratio = GameConstants.MinDropIntervalMs / (double)GameConstants.InitialDropIntervalMs;
-        var interval = GameConstants.InitialDropIntervalMs * Math.Pow(ratio, t);
+        var interval = GameConstants.InitialDropIntervalMs
+            / Math.Pow(GameConstants.DropIntervalGrowth, clamped - 1);
         return Math.Max(GameConstants.MinDropIntervalMs, (int)Math.Round(interval));
+    }
+
+    private void AddScore(int points)
+    {
+        if (points == 0)
+        {
+            return;
+        }
+
+        var previousLevel = Level;
+        Score += points;
+        ApplyLevelFromScore();
+        DropIntervalMs = ComputeDropInterval(Level);
+        ScoreChanged?.Invoke();
+
+        if (Level != previousLevel)
+        {
+            LevelChanged?.Invoke();
+        }
+    }
+
+    private void ApplyLevelFromScore()
+    {
+        var level = _startLevel;
+        var remaining = Score;
+        while (level < GameConstants.StartLevelMax)
+        {
+            var need = PointsToAdvanceFrom(level);
+            if (remaining < need)
+            {
+                break;
+            }
+
+            remaining -= need;
+            level++;
+        }
+
+        Level = level;
     }
 }

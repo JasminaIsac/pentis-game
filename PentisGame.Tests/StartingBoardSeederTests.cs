@@ -5,79 +5,85 @@ namespace PentisGame.Tests;
 public class StartingBoardSeederTests
 {
     [Theory]
-    [InlineData(1, 0)]
-    [InlineData(2, 1)]
-    [InlineData(10, 9)]
-    public void PieceCountForLevel_OnReferenceBoard(int level, int expected)
+    [InlineData(0, 0)]
+    [InlineData(25, 5)]
+    [InlineData(50, 10)]
+    [InlineData(75, 15)]
+    public void TargetFillRows_OnReferenceBoard(int percent, int expected)
     {
-        Assert.Equal(expected, StartingBoardSeeder.PieceCountForLevel(level));
+        Assert.Equal(expected, StartingBoardSeeder.TargetFillRows(percent));
     }
 
     [Fact]
-    public void PieceCountForLevel_ScalesUpOnLargerBoard()
+    public void TargetFillRows_ScalesWithBoardHeight_NotWidth()
     {
-        var small = StartingBoardSeeder.PieceCountForLevel(5, 10, 20);
-        var large = StartingBoardSeeder.PieceCountForLevel(5, 16, 32);
-        Assert.Equal(4, small);
-        Assert.True(large > small);
-        Assert.Equal(10, large); // 4 * (512/200) ≈ 10.24
+        var shortBoard = StartingBoardSeeder.TargetFillRows(50, 20);
+        var tallBoard = StartingBoardSeeder.TargetFillRows(50, 32);
+        Assert.Equal(10, shortBoard);
+        Assert.Equal(16, tallBoard);
+        Assert.True(tallBoard > shortBoard);
     }
 
     [Fact]
-    public void Seed_Level1_LeavesBoardEmpty()
+    public void Seed_ZeroPercent_LeavesBoardEmpty()
     {
         var board = new Board();
-        StartingBoardSeeder.Seed(board, 1, new Random(1));
-        Assert.Equal(0, CountOccupied(board));
+        StartingBoardSeeder.Seed(board, 0, new Random(1));
+        Assert.Equal(0, StartingBoardSeeder.MeasureFillHeight(board));
     }
 
     [Fact]
-    public void Seed_HigherLevel_PlacesAdjacentCluster()
+    public void Seed_FiftyPercent_FillsAboutHalfHeight()
     {
         var board = new Board();
-        StartingBoardSeeder.Seed(board, 6, new Random(99));
-        var occupied = CollectOccupied(board);
-        Assert.True(occupied.Count >= 5 * StartingBoardSeeder.PieceCountForLevel(6, board.Width, board.VisibleHeight));
+        StartingBoardSeeder.Seed(board, 50, new Random(99));
 
-        var withNeighbor = occupied.Count(cell =>
-            occupied.Contains((cell.X - 1, cell.Y)) ||
-            occupied.Contains((cell.X + 1, cell.Y)) ||
-            occupied.Contains((cell.X, cell.Y - 1)) ||
-            occupied.Contains((cell.X, cell.Y + 1)));
-        Assert.True(withNeighbor >= occupied.Count / 2);
+        var fillHeight = StartingBoardSeeder.MeasureFillHeight(board);
+        var target = StartingBoardSeeder.TargetFillRows(50, board.VisibleHeight);
+        var tolerance = StartingBoardSeeder.FillHeightTolerance(board.VisibleHeight);
+
+        Assert.True(fillHeight >= target - tolerance, $"înălțime {fillHeight} < {target - tolerance}");
+        Assert.True(fillHeight <= target + tolerance, $"înălțime {fillHeight} > {target + tolerance}");
+
+        var percent = 100.0 * fillHeight / board.VisibleHeight;
+        Assert.InRange(percent, 45, 55);
     }
 
     [Fact]
     public void Seed_BuildsFromBottomNotFloatingHigh()
     {
         var board = new Board();
-        StartingBoardSeeder.Seed(board, 8, new Random(7));
+        StartingBoardSeeder.Seed(board, 25, new Random(7));
         var occupied = CollectOccupied(board);
         Assert.NotEmpty(occupied);
 
         var bottom = board.TotalRows - 1;
-        var maxY = occupied.Max(c => c.Y);
-
-        Assert.True(maxY >= bottom - 1);
-
-        var mid = (board.TotalRows + GameConstants.HiddenRows) / 2;
-        var inLowerHalf = occupied.Count(c => c.Y >= mid);
-        Assert.True(inLowerHalf >= occupied.Count * 3 / 4);
-
+        Assert.True(occupied.Max(c => c.Y) >= bottom - 1);
         Assert.Contains(occupied, c => c.Y == bottom || c.Y == bottom - 1);
     }
 
     [Fact]
-    public void Seed_LargeBoard_GetsMoreStartingCellsThanSmall()
+    public void Seed_SamePercent_TallerBoard_GetsTallerStack()
     {
         var small = new Board(10, 20);
         var large = new Board(16, 32);
-        StartingBoardSeeder.Seed(small, 5, new Random(3));
-        StartingBoardSeeder.Seed(large, 5, new Random(3));
-        Assert.True(CountOccupied(large) > CountOccupied(small));
+        StartingBoardSeeder.Seed(small, 50, new Random(3));
+        StartingBoardSeeder.Seed(large, 50, new Random(3));
+
+        var smallHeight = StartingBoardSeeder.MeasureFillHeight(small);
+        var largeHeight = StartingBoardSeeder.MeasureFillHeight(large);
+        Assert.True(largeHeight > smallHeight);
+        Assert.InRange(100.0 * smallHeight / small.VisibleHeight, 40, 60);
+        Assert.InRange(100.0 * largeHeight / large.VisibleHeight, 40, 60);
     }
 
-    private static int CountOccupied(Board board) => CollectOccupied(board).Count;
+    [Fact]
+    public void ClampFillPercent_SnapsToAllowedOptions()
+    {
+        Assert.Equal(0, StartingBoardSeeder.ClampFillPercent(-10));
+        Assert.Equal(25, StartingBoardSeeder.ClampFillPercent(20));
+        Assert.Equal(75, StartingBoardSeeder.ClampFillPercent(90));
+    }
 
     private static HashSet<(int X, int Y)> CollectOccupied(Board board)
     {

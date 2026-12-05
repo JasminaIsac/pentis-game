@@ -20,7 +20,9 @@ public class GameConstantsTests
     {
         Assert.Equal(800, GameConstants.InitialDropIntervalMs);
         Assert.Equal(100, GameConstants.MinDropIntervalMs);
-        Assert.Equal(10, GameConstants.LinesPerLevel);
+        Assert.Equal(600, GameConstants.LevelScoreBase);
+        Assert.Equal(1.4, GameConstants.LevelScoreGrowth);
+        Assert.Equal(75, GameConstants.MaxBoardFillPercent);
     }
 
     [Fact]

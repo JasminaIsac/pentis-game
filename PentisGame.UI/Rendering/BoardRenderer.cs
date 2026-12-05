@@ -3,13 +3,14 @@
 namespace PentisGame.UI.Rendering;
 
 /// <summary>
-/// Desenează puțul, piesele fixate și piesa curentă. Pensulele sunt reutilizate.
+/// Desenează puțul, piesele fixate, piesa curentă și animația de clear.
 /// </summary>
 public sealed class BoardRenderer : IDisposable
 {
     private readonly Dictionary<int, SolidBrush> _pieceBrushes = new();
     private readonly Dictionary<int, SolidBrush> _dimmedBrushes = new();
     private readonly SolidBrush _boardBrush;
+    private readonly SolidBrush _fadeBrush;
     private readonly Pen _gridPen;
     private readonly Pen _cellBorderPen;
     private bool _disposed;
@@ -20,6 +21,7 @@ public sealed class BoardRenderer : IDisposable
     public BoardRenderer(Theme theme)
     {
         _boardBrush = new SolidBrush(theme.BoardBackground);
+        _fadeBrush = new SolidBrush(Color.White);
         _gridPen = new Pen(theme.Grid);
         _cellBorderPen = new Pen(theme.CellBorder);
 
@@ -29,6 +31,14 @@ public sealed class BoardRenderer : IDisposable
             _pieceBrushes[id] = new SolidBrush(color);
             _dimmedBrushes[id] = new SolidBrush(Color.FromArgb(110, color.R, color.G, color.B));
         }
+    }
+
+    /// <summary>Actualizează culorile de atmosferă (fundal / grilă) fără alocare nouă.</summary>
+    public void ApplyAtmosphere(LevelAtmosphere atmosphere)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _boardBrush.Color = atmosphere.Board;
+        _gridPen.Color = atmosphere.Grid;
     }
 
     /// <summary>
@@ -57,9 +67,16 @@ public sealed class BoardRenderer : IDisposable
             g.DrawLine(_gridPen, x, area.Top, x, area.Bottom);
         }
 
+        var clearing = engine.IsClearingLines
+            ? new HashSet<int>(engine.ClearingRows)
+            : null;
+        var progress = engine.LineClearProgress;
+
         for (var boardRow = GameConstants.HiddenRows; boardRow < engine.Board.TotalRows; boardRow++)
         {
             var visibleRow = boardRow - GameConstants.HiddenRows;
+            var isClearingRow = clearing is not null && clearing.Contains(boardRow);
+
             for (var col = 0; col < width; col++)
             {
                 var value = engine.Board.GetCell(col, boardRow);
@@ -68,11 +85,18 @@ public sealed class BoardRenderer : IDisposable
                     continue;
                 }
 
-                DrawCell(g, area, col, visibleRow, value, cellW, cellH);
+                if (isClearingRow)
+                {
+                    DrawClearingCell(g, area, col, visibleRow, value, cellW, cellH, progress);
+                }
+                else
+                {
+                    DrawCell(g, area, col, visibleRow, value, cellW, cellH);
+                }
             }
         }
 
-        if (engine.CurrentPiece is { } piece && engine.State != GameState.Menu)
+        if (engine.CurrentPiece is { } piece && engine.State != GameState.Menu && !engine.IsClearingLines)
         {
             var colorId = PentominoCatalog.GetColorId(piece.Type);
             foreach (var (x, y) in piece.GetCells())
@@ -151,6 +175,7 @@ public sealed class BoardRenderer : IDisposable
         }
 
         _boardBrush.Dispose();
+        _fadeBrush.Dispose();
         _gridPen.Dispose();
         _cellBorderPen.Dispose();
         foreach (var brush in _pieceBrushes.Values)
@@ -164,6 +189,62 @@ public sealed class BoardRenderer : IDisposable
         }
 
         _disposed = true;
+    }
+
+    private void DrawClearingCell(
+        Graphics g,
+        Rectangle area,
+        int col,
+        int visibleRow,
+        int colorId,
+        float cellW,
+        float cellH,
+        float progress)
+    {
+        // 0–45%: flash spre alb; 45–100%: colaps vertical + dispariție.
+        var flashEnd = 0.45f;
+        float shrink;
+        float alpha;
+        Color fill;
+
+        if (!_pieceBrushes.TryGetValue(colorId, out var baseBrush))
+        {
+            return;
+        }
+
+        var baseColor = baseBrush.Color;
+        if (progress <= flashEnd)
+        {
+            var t = progress / flashEnd;
+            fill = LerpColor(baseColor, Color.White, EaseOut(t));
+            shrink = 1f;
+            alpha = 1f;
+        }
+        else
+        {
+            var t = (progress - flashEnd) / (1f - flashEnd);
+            var eased = EaseIn(t);
+            fill = Color.White;
+            shrink = 1f - eased;
+            alpha = 1f - eased;
+        }
+
+        var fullH = Math.Max(1, (int)cellH);
+        var h = Math.Max(1, (int)(fullH * Math.Max(0.08f, shrink)));
+        var fullW = Math.Max(1, (int)cellW);
+        var x = area.Left + (int)(col * cellW);
+        var y = area.Top + (int)(visibleRow * cellH) + (fullH - h) / 2;
+        var rect = new Rectangle(x, y, fullW, h);
+
+        _fadeBrush.Color = Color.FromArgb((int)(alpha * 255), fill.R, fill.G, fill.B);
+        g.FillRectangle(_fadeBrush, rect);
+
+        if (alpha > 0.35f)
+        {
+            var borderAlpha = (int)(alpha * 200);
+            using var border = new Pen(Color.FromArgb(borderAlpha, 255, 255, 255));
+            g.DrawRectangle(border, rect);
+        }
     }
 
     private void DrawCell(
@@ -188,5 +269,18 @@ public sealed class BoardRenderer : IDisposable
 
         g.FillRectangle(brush, rect);
         g.DrawRectangle(_cellBorderPen, rect);
+    }
+
+    private static float EaseOut(float t) => 1f - (1f - t) * (1f - t);
+
+    private static float EaseIn(float t) => t * t;
+
+    private static Color LerpColor(Color a, Color b, float t)
+    {
+        t = Math.Clamp(t, 0f, 1f);
+        return Color.FromArgb(
+            (int)(a.R + (b.R - a.R) * t),
+            (int)(a.G + (b.G - a.G) * t),
+            (int)(a.B + (b.B - a.B) * t));
     }
 }

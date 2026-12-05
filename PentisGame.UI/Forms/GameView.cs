@@ -51,10 +51,17 @@ internal sealed class GameView : UserControl
     private int _displayScore;
     private int _displayLevel = 1;
     private int _displayLines;
+    private int _displayPointsToNext = ScoreManager.PointsToAdvanceFrom(1);
     private readonly HashSet<Keys> _oneShotKeysDown = [];
     private bool _demoActive;
     private PauseMenuOverlay? _pauseMenu;
     private SettingsView? _settingsOverlay;
+
+    private LevelAtmosphere _atmosphereFrom;
+    private LevelAtmosphere _atmosphereTo;
+    private double _levelTransitionRemainingMs;
+    private bool _levelTransitionActive;
+    private int _transitionLevelAnnounce;
 
     public GameView(
         IAppHost host,
@@ -74,7 +81,7 @@ internal sealed class GameView : UserControl
 
         Dock = DockStyle.Fill;
         TabStop = true;
-        BackColor = Color.FromArgb(24, 24, 28);
+        BackColor = Theme.Dark.WindowBackground;
         SetStyle(
             ControlStyles.AllPaintingInWmPaint |
             ControlStyles.UserPaint |
@@ -95,10 +102,14 @@ internal sealed class GameView : UserControl
         _overlayFont = new Font("Segoe UI", 28F, FontStyle.Bold);
         _demoFont = new Font("Segoe UI", 14F, FontStyle.Bold);
         _textBrush = new SolidBrush(_theme.Text);
-        _panelBrush = new SolidBrush(Color.FromArgb(32, 32, 40));
+        var initialAtmosphere = _theme.GetAtmosphere(_settings.StartLevel);
+        _panelBrush = new SolidBrush(initialAtmosphere.Panel);
         _overlayBrush = new SolidBrush(Color.FromArgb(180, 0, 0, 0));
         _demoBannerBrush = new SolidBrush(Color.FromArgb(210, 10, 10, 16));
         _panelBorderPen = new Pen(Color.FromArgb(70, 70, 80));
+        _atmosphereFrom = initialAtmosphere;
+        _atmosphereTo = initialAtmosphere;
+        ApplyAtmosphere(initialAtmosphere);
 
         _timer = new System.Windows.Forms.Timer { Interval = 16 };
         _timer.Tick += OnTimerTick;
@@ -130,7 +141,7 @@ internal sealed class GameView : UserControl
             }
             else
             {
-                _engine.StartNewGame(_settings.StartLevel);
+                StartFreshGame();
                 SyncHudFromEngine();
             }
 
@@ -172,9 +183,11 @@ internal sealed class GameView : UserControl
         var marginY = Math.Max(16, client.Height / 30);
         var gap = Math.Max(16, client.Width / 64);
         var panelWidth = Math.Clamp(client.Width / 5, 220, 420);
+        // În demo, rezervăm o bandă deasupra tablei pentru explicații (nu acoperă piesa).
+        var demoCaptionReserve = _demoActive ? Math.Clamp(client.Height / 10, 56, 88) : 0;
 
         var availableWidth = Math.Max(100, client.Width - marginX * 2 - panelWidth - gap);
-        var availableHeight = Math.Max(100, client.Height - marginY * 2);
+        var availableHeight = Math.Max(100, client.Height - marginY * 2 - demoCaptionReserve);
 
         var boardRatio = _settings.BoardWidth / (float)_settings.BoardHeight;
         int boardW;
@@ -196,7 +209,8 @@ internal sealed class GameView : UserControl
 
         var totalWidth = boardW + gap + panelWidth;
         var originX = Math.Max(marginX, (client.Width - totalWidth) / 2);
-        var originY = Math.Max(marginY, (client.Height - boardH) / 2);
+        var contentTop = marginY + demoCaptionReserve;
+        var originY = Math.Max(contentTop, (client.Height - boardH + demoCaptionReserve) / 2);
 
         _boardArea = new Rectangle(originX, originY, boardW, boardH);
         _panelArea = new Rectangle(originX + boardW + gap, originY, panelWidth, boardH);
@@ -374,12 +388,46 @@ internal sealed class GameView : UserControl
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
+        var atmosphere = CurrentAtmosphere();
+        ApplyAtmosphere(atmosphere);
+
         var g = e.Graphics;
-        g.Clear(_theme.WindowBackground);
+        g.Clear(atmosphere.Window);
 
         _renderer.Draw(g, _engine, _boardArea);
         DrawSidePanel(g);
         DrawOverlays(g);
+        if (_levelTransitionActive && !_demoActive)
+        {
+            DrawLevelUpBanner(g, atmosphere);
+        }
+    }
+
+    private LevelAtmosphere CurrentAtmosphere()
+    {
+        if (!_levelTransitionActive)
+        {
+            return _atmosphereTo;
+        }
+
+        var t = 1.0 - (_levelTransitionRemainingMs / GameConstants.LevelTransitionMs);
+        var eased = EaseInOut(Math.Clamp(t, 0.0, 1.0));
+        return LevelAtmosphere.Lerp(_atmosphereFrom, _atmosphereTo, (float)eased);
+    }
+
+    private static double EaseInOut(double t) =>
+        t < 0.5 ? 2 * t * t : 1 - Math.Pow(-2 * t + 2, 2) / 2;
+
+    private void ApplyAtmosphere(LevelAtmosphere atmosphere)
+    {
+        BackColor = atmosphere.Window;
+        _panelBrush.Color = atmosphere.Panel;
+        _renderer.ApplyAtmosphere(atmosphere);
+        var border = atmosphere.Grid;
+        _panelBorderPen.Color = Color.FromArgb(
+            Math.Min(255, border.R + 30),
+            Math.Min(255, border.G + 30),
+            Math.Min(255, border.B + 30));
     }
 
     /// <inheritdoc />
@@ -408,6 +456,7 @@ internal sealed class GameView : UserControl
     private void BeginDemo()
     {
         _demoActive = true;
+        Relayout();
         _demo.Start();
         SyncHudFromEngine();
         Invalidate();
@@ -421,7 +470,8 @@ internal sealed class GameView : UserControl
         }
 
         _demoActive = false;
-        _engine.StartNewGame(_settings.StartLevel);
+        Relayout();
+        StartFreshGame();
         SyncHudFromEngine();
         Invalidate();
     }
@@ -439,11 +489,33 @@ internal sealed class GameView : UserControl
         }
         else
         {
-            HandleHeldKeys(elapsedMs);
+            if (!_engine.IsClearingLines)
+            {
+                HandleHeldKeys(elapsedMs);
+            }
+
             _engine.Update(elapsedMs);
         }
 
+        AdvanceLevelTransition(elapsedMs);
         Invalidate();
+    }
+
+    private void AdvanceLevelTransition(double elapsedMs)
+    {
+        if (!_levelTransitionActive)
+        {
+            return;
+        }
+
+        _levelTransitionRemainingMs -= elapsedMs;
+        if (_levelTransitionRemainingMs <= 0)
+        {
+            _levelTransitionRemainingMs = 0;
+            _levelTransitionActive = false;
+            _atmosphereFrom = _atmosphereTo;
+            ApplyAtmosphere(_atmosphereTo);
+        }
     }
 
     private void HandleHeldKeys(double elapsedMs)
@@ -530,6 +602,16 @@ internal sealed class GameView : UserControl
         g.DrawString("NIVEL", _labelFont, _textBrush, x, y);
         y += 22;
         g.DrawString(_displayLevel.ToString(), _valueFont, _textBrush, x, y);
+
+        y += 28 + blockGap;
+        g.DrawString("URMĂTOR", _labelFont, _textBrush, x, y);
+        y += 22;
+        g.DrawString(
+            _displayLevel >= GameConstants.StartLevelMax ? "MAX" : _displayPointsToNext.ToString(),
+            _valueFont,
+            _textBrush,
+            x,
+            y);
 
         y += 28 + blockGap;
         g.DrawString("LINII", _labelFont, _textBrush, x, y);
@@ -759,33 +841,43 @@ internal sealed class GameView : UserControl
 
     private void DrawDemoBanner(Graphics g)
     {
-        var bannerHeight = Math.Clamp(_boardArea.Height / 6, 64, 100);
-        var banner = new Rectangle(
-            _boardArea.Left,
-            _boardArea.Bottom - bannerHeight,
-            _boardArea.Width,
-            bannerHeight);
-        g.FillRectangle(_demoBannerBrush, banner);
-
+        // Explicațiile stau deasupra tablei, ca să nu acopere piesa.
+        var padX = Math.Max(8, _boardArea.Width / 20);
+        var maxWidth = Math.Max(40, _boardArea.Width - padX * 2);
         var caption = _demo.Caption;
-        var size = g.MeasureString(caption, _demoFont);
-        g.DrawString(
-            caption,
-            _demoFont,
-            _textBrush,
-            banner.Left + (banner.Width - size.Width) / 2,
-            banner.Top + 10);
+        var captionSize = g.MeasureString(caption, _demoFont, maxWidth);
+        var boxHeight = Math.Max(44, captionSize.Height + 20);
+        var gap = 8;
+        var boxTop = Math.Max(4, _boardArea.Top - (int)boxHeight - gap);
+        var box = new Rectangle(
+            _boardArea.Left + padX,
+            boxTop,
+            maxWidth,
+            (int)boxHeight);
+
+        g.FillRectangle(_demoBannerBrush, box);
+        g.DrawRectangle(_panelBorderPen, box);
+
+        var format = new StringFormat
+        {
+            Alignment = StringAlignment.Center,
+            LineAlignment = StringAlignment.Center,
+        };
+        g.DrawString(caption, _demoFont, _textBrush, box, format);
 
         var hint = _demo.IsFinished
             ? "Enter — începe jocul   ·   Esc — meniu"
-            : "Urmărește piesa pe tablă  ·  Esc — meniu";
+            : "Esc — meniu";
         var hintSize = g.MeasureString(hint, _labelFont);
+        var hintY = Math.Min(
+            ClientSize.Height - hintSize.Height - 4,
+            _boardArea.Bottom + 6);
         g.DrawString(
             hint,
             _labelFont,
             _textBrush,
-            banner.Left + (banner.Width - hintSize.Width) / 2,
-            banner.Bottom - hintSize.Height - 8);
+            _boardArea.Left + (_boardArea.Width - hintSize.Width) / 2,
+            hintY);
     }
 
     private void DrawCenteredOverlay(Graphics g, string text)
@@ -853,7 +945,7 @@ internal sealed class GameView : UserControl
             return;
         }
 
-        _engine.StartNewGame(_settings.StartLevel);
+        StartFreshGame();
         SyncHudFromEngine();
         if (_settings.DemoEnabled)
         {
@@ -863,16 +955,87 @@ internal sealed class GameView : UserControl
         Invalidate();
     }
 
+    private void StartFreshGame() =>
+        _engine.StartNewGame(_settings.StartLevel, _settings.BoardFillPercent);
+
     private void OnScoreChanged()
     {
         _displayScore = _engine.Score.Score;
+        _displayPointsToNext = _engine.Score.PointsToNextLevel;
+        _displayLevel = _engine.Score.Level;
         RequestRedraw();
     }
 
     private void OnLevelChanged()
     {
         _displayLevel = _engine.Score.Level;
+        _displayPointsToNext = _engine.Score.PointsToNextLevel;
+        BeginLevelTransition(_displayLevel);
         RequestRedraw();
+    }
+
+    private void BeginLevelTransition(int newLevel)
+    {
+        // Pornește de la nuanța curentă (inclusiv pe mijlocul unei tranziții).
+        _atmosphereFrom = CurrentAtmosphere();
+        _atmosphereTo = _theme.GetAtmosphere(newLevel);
+        _levelTransitionRemainingMs = GameConstants.LevelTransitionMs;
+        _levelTransitionActive = true;
+        _transitionLevelAnnounce = newLevel;
+    }
+
+    private void SnapAtmosphere(int level)
+    {
+        var atmosphere = _theme.GetAtmosphere(level);
+        _atmosphereFrom = atmosphere;
+        _atmosphereTo = atmosphere;
+        _levelTransitionRemainingMs = 0;
+        _levelTransitionActive = false;
+        ApplyAtmosphere(atmosphere);
+    }
+
+    private void DrawLevelUpBanner(Graphics g, LevelAtmosphere atmosphere)
+    {
+        var progress = 1.0 - (_levelTransitionRemainingMs / GameConstants.LevelTransitionMs);
+        progress = Math.Clamp(progress, 0.0, 1.0);
+
+        // Apară rapid, stă, dispare — fără să blocheze jocul.
+        double alpha;
+        if (progress < 0.2)
+        {
+            alpha = progress / 0.2;
+        }
+        else if (progress > 0.75)
+        {
+            alpha = (1.0 - progress) / 0.25;
+        }
+        else
+        {
+            alpha = 1.0;
+        }
+
+        alpha = Math.Clamp(alpha, 0.0, 1.0);
+        if (alpha <= 0.01)
+        {
+            return;
+        }
+
+        var text = $"NIVEL {_transitionLevelAnnounce}";
+        var size = g.MeasureString(text, _overlayFont);
+        var padX = 28;
+        var padY = 14;
+        var box = new Rectangle(
+            (int)(_boardArea.Left + (_boardArea.Width - size.Width) / 2 - padX),
+            (int)(_boardArea.Top + _boardArea.Height * 0.28f - size.Height / 2 - padY),
+            (int)(size.Width + padX * 2),
+            (int)(size.Height + padY * 2));
+
+        using var back = new SolidBrush(Color.FromArgb((int)(180 * alpha), 8, 8, 12));
+        using var accent = new Pen(Color.FromArgb((int)(220 * alpha), atmosphere.Accent), 2f);
+        using var textBrush = new SolidBrush(Color.FromArgb((int)(255 * alpha), 255, 255, 255));
+        g.FillRectangle(back, box);
+        g.DrawRectangle(accent, box);
+        g.DrawString(text, _overlayFont, textBrush, box.Left + padX, box.Top + padY);
     }
 
     private void OnLinesCleared(int _)
@@ -880,6 +1043,7 @@ internal sealed class GameView : UserControl
         _displayLines = _engine.Score.TotalLines;
         _displayScore = _engine.Score.Score;
         _displayLevel = _engine.Score.Level;
+        _displayPointsToNext = _engine.Score.PointsToNextLevel;
         RequestRedraw();
     }
 
@@ -888,6 +1052,11 @@ internal sealed class GameView : UserControl
         _displayScore = _engine.Score.Score;
         _displayLevel = _engine.Score.Level;
         _displayLines = _engine.Score.TotalLines;
+        _displayPointsToNext = _engine.Score.PointsToNextLevel;
+        if (!_levelTransitionActive)
+        {
+            SnapAtmosphere(_displayLevel);
+        }
     }
 
     private void RequestRedraw()

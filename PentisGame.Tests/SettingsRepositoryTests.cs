@@ -21,6 +21,7 @@ public class SettingsRepositoryTests
                 BoardWidth = 14,
                 BoardHeight = 28,
                 StartLevel = 3,
+                BoardFillPercent = 50,
             };
 
             repo.Save(settings);
@@ -31,6 +32,7 @@ public class SettingsRepositoryTests
             Assert.Equal(14, loaded.BoardWidth);
             Assert.Equal(28, loaded.BoardHeight);
             Assert.Equal(3, loaded.StartLevel);
+            Assert.Equal(50, loaded.BoardFillPercent);
         }
         finally
         {
@@ -48,6 +50,7 @@ public class SettingsRepositoryTests
             var loaded = new SettingsRepository(dir).Load();
             Assert.Equal(GameConstants.BoardWidth, loaded.BoardWidth);
             Assert.Equal(GameConstants.BoardHeight, loaded.BoardHeight);
+            Assert.Equal(0, loaded.BoardFillPercent);
             Assert.True(loaded.DemoEnabled);
             Assert.False(loaded.Fullscreen);
         }
@@ -58,11 +61,12 @@ public class SettingsRepositoryTests
     }
 
     [Fact]
-    public void Clamp_LimitsBoardSize()
+    public void Clamp_LimitsBoardSizeAndFillPercent()
     {
-        var settings = new GameSettings { BoardWidth = 99, BoardHeight = 1 };
+        var settings = new GameSettings { BoardWidth = 99, BoardHeight = 1, BoardFillPercent = 90 };
         settings.Clamp();
         Assert.Equal(GameConstants.MaxBoardWidth, settings.BoardWidth);
         Assert.Equal(GameConstants.BoardHeight, settings.BoardHeight);
+        Assert.Equal(75, settings.BoardFillPercent);
     }
 }

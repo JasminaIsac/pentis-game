@@ -139,9 +139,10 @@ public class GameEngineTests
 
         ReplaceCurrentPiece(engine, new Pentomino(PentominoType.I, 2, Bottom - 1));
         engine.HardDrop();
+        FlushLineClear(engine);
 
         Assert.Equal(0, engine.Board.GetCell(0, Bottom));
-        Assert.Equal(GameConstants.PiecePlacementPoints + 100, engine.Score.Score);
+        Assert.Equal(GameConstants.HardDropPoints + GameConstants.PiecePlacementPoints + 100, engine.Score.Score);
         Assert.Equal(1, engine.Score.TotalLines);
     }
 
@@ -204,7 +205,7 @@ public class GameEngineTests
     }
 
     [Fact]
-    public void SoftDrop_ResetsGravityWithoutScoringAndLocksWhenBlocked()
+    public void SoftDrop_MarksArrowBonusAndResetsGravityAndLocksWhenBlocked()
     {
         var engine = new GameEngine(new Random(12));
         engine.StartNewGame(1);
@@ -213,57 +214,90 @@ public class GameEngineTests
         Assert.Equal(y + 1, engine.CurrentPiece.Y);
         Assert.Equal(0, engine.Score.Score);
 
-        engine.Update(engine.Score.DropIntervalMs - 1);
-        Assert.Equal(y + 1, engine.CurrentPiece.Y);
-        engine.Update(1);
+        engine.SoftDrop();
         Assert.Equal(y + 2, engine.CurrentPiece.Y);
+        Assert.Equal(0, engine.Score.Score);
+
+        engine.Update(engine.Score.DropIntervalMs - 1);
+        Assert.Equal(y + 2, engine.CurrentPiece.Y);
+        engine.Update(1);
+        Assert.Equal(y + 3, engine.CurrentPiece.Y);
 
         ReplaceCurrentPiece(engine, new Pentomino(PentominoType.X, 4, Bottom - 2));
+        // păstrăm flag-ul de săgeată de pe soft drop-urile anterioare → bonus +1 la lock
+        typeof(GameEngine).GetField("_arrowUsedThisPiece", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(engine, true);
         var locked = false;
         engine.PieceLocked += () => locked = true;
         engine.SoftDrop();
         Assert.True(locked);
-        Assert.Equal(GameConstants.PiecePlacementPoints, engine.Score.Score);
+        Assert.Equal(GameConstants.PiecePlacementPoints + GameConstants.ArrowBonusPoints, engine.Score.Score);
     }
 
     [Fact]
-    public void HardDrop_MatchesGetDropPositionAndAwardsPlacementPoints()
+    public void HardDrop_AwardsPlacementPlusHardDropEvenAfterArrows()
     {
         var engine = new GameEngine(new Random(13));
         engine.StartNewGame(1);
+        Assert.True(engine.MoveLeft());
+        Assert.True(engine.MoveRight());
         ReplaceCurrentPiece(engine, new Pentomino(PentominoType.X, 4, 5));
+        typeof(GameEngine).GetField("_arrowUsedThisPiece", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(engine, true);
         var landing = engine.GetDropPosition(engine.CurrentPiece!);
 
         engine.HardDrop();
 
         Assert.Equal(Bottom - 2, landing.Y);
-        Assert.Equal(GameConstants.PiecePlacementPoints, engine.Score.Score);
+        Assert.Equal(
+            GameConstants.PiecePlacementPoints + GameConstants.HardDropPoints,
+            engine.Score.Score);
         Assert.Equal(PentominoCatalog.GetColorId(PentominoType.X), engine.Board.GetCell(5, Bottom - 1));
     }
 
     [Fact]
-    public void StartNewGame_HigherDifficulty_PlacesMoreCellsOnBoard()
+    public void StartNewGame_FillPercent_FillsAboutHalfHeight()
     {
-        var easy = new GameEngine(new Random(42));
-        easy.StartNewGame(1);
-        Assert.Equal(0, CountOccupied(easy.Board));
+        var empty = new GameEngine(new Random(42));
+        empty.StartNewGame(1, boardFillPercent: 0);
+        Assert.Equal(0, StartingBoardSeeder.MeasureFillHeight(empty.Board));
+        Assert.Equal(1, empty.Score.Level);
 
-        var hard = new GameEngine(new Random(42));
-        hard.StartNewGame(8);
-        var expectedPieces = StartingBoardSeeder.PieceCountForLevel(8, hard.Board.Width, hard.Board.VisibleHeight);
-        Assert.True(CountOccupied(hard.Board) >= expectedPieces * 5);
-        Assert.Equal(8, hard.Score.Level);
+        var filled = new GameEngine(new Random(42));
+        filled.StartNewGame(8, boardFillPercent: 50);
+        var height = StartingBoardSeeder.MeasureFillHeight(filled.Board);
+        var target = StartingBoardSeeder.TargetFillRows(50, filled.Board.VisibleHeight);
+        var tolerance = StartingBoardSeeder.FillHeightTolerance(filled.Board.VisibleHeight);
+        Assert.InRange(height, target - tolerance, target + tolerance);
+        Assert.Equal(8, filled.Score.Level);
     }
 
     [Fact]
-    public void HardDrop_AlreadyLanded_LocksWithZeroPoints()
+    public void HardDrop_AlreadyLanded_StillAwardsHardDropBonus()
     {
         var engine = new GameEngine(new Random(14));
         engine.StartNewGame(1);
         ReplaceCurrentPiece(engine, new Pentomino(PentominoType.X, 4, Bottom - 2));
         engine.HardDrop();
-        Assert.Equal(GameConstants.PiecePlacementPoints, engine.Score.Score);
+        Assert.Equal(GameConstants.PiecePlacementPoints + GameConstants.HardDropPoints, engine.Score.Score);
         Assert.Equal(PentominoCatalog.GetColorId(PentominoType.X), engine.Board.GetCell(5, Bottom - 1));
+    }
+
+    [Fact]
+    public void MoveLeftRight_DoNotAwardUntilLock_ThenPlusOne()
+    {
+        var engine = new GameEngine(new Random(3));
+        engine.StartNewGame(1);
+        Assert.True(engine.MoveRight());
+        Assert.True(engine.MoveRight());
+        Assert.True(engine.MoveLeft());
+        Assert.Equal(0, engine.Score.Score);
+
+        ReplaceCurrentPiece(engine, new Pentomino(PentominoType.X, 4, Bottom - 2));
+        typeof(GameEngine).GetField("_arrowUsedThisPiece", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(engine, true);
+        engine.SoftDrop();
+        Assert.Equal(GameConstants.PiecePlacementPoints + GameConstants.ArrowBonusPoints, engine.Score.Score);
     }
 
     [Fact]
@@ -342,6 +376,82 @@ public class GameEngineTests
         Assert.Equal(0, engine.Score.Score);
     }
 
+    [Fact]
+    public void DemoSpawn_IVW_ClearsOneLineLikeAPlayer()
+    {
+        var engine = new GameEngine(new Random(21));
+        engine.StartNewGame(1);
+        var lines = 0;
+        engine.LinesCleared += count => lines += count;
+
+        string BottomRow()
+        {
+            var chars = new char[engine.Board.Width];
+            for (var x = 0; x < engine.Board.Width; x++)
+            {
+                chars[x] = engine.Board.GetCell(x, Bottom) == 0 ? '.' : '#';
+            }
+
+            return new string(chars);
+        }
+
+        // I pe 0–4, V pe 5–7, W pe 8–9
+        Assert.True(engine.DemoSpawnPiece(PentominoType.I, 0), "spawn I");
+        engine.HardDrop();
+        Assert.True(lines == 0, $"after I: lines={lines} bottom={BottomRow()}");
+        Assert.Equal("#####.....", BottomRow());
+
+        Assert.True(engine.DemoSpawnPiece(PentominoType.V, 5), "spawn V");
+        engine.HardDrop();
+        Assert.True(lines == 0, $"after V: lines={lines} bottom={BottomRow()}");
+        Assert.Equal("########..", BottomRow());
+
+        Assert.True(engine.DemoSpawnPiece(PentominoType.W, 7), "spawn W");
+        engine.HardDrop();
+        FlushLineClear(engine);
+
+        Assert.True(lines >= 1, $"after W: lines={lines} bottom={BottomRow()}");
+        Assert.True(engine.Board.GetCell(0, Bottom) == 0, $"bottom cell0={engine.Board.GetCell(0, Bottom)} row={BottomRow()}");
+    }
+
+    private static void FlushLineClear(GameEngine engine) =>
+        engine.Update(GameConstants.LineClearFlashMs + 1);
+
+    [Fact]
+    public void LineClear_AnimatesBeforeRemovingRows()
+    {
+        var engine = new GameEngine(new Random(9));
+        engine.StartNewGame(1);
+
+        for (var x = 0; x < 10; x++)
+        {
+            if (x is < 2 or > 6)
+            {
+                engine.Board.SetCell(x, Bottom, 1);
+            }
+        }
+
+        ReplaceCurrentPiece(engine, new Pentomino(PentominoType.I, 2, Bottom - 1));
+        var cleared = 0;
+        engine.LinesCleared += n => cleared = n;
+        engine.HardDrop();
+
+        Assert.True(engine.IsClearingLines);
+        Assert.NotEqual(0, engine.Board.GetCell(0, Bottom));
+        Assert.Equal(0, cleared);
+        Assert.Null(engine.CurrentPiece);
+
+        engine.Update(GameConstants.LineClearFlashMs / 2.0);
+        Assert.True(engine.IsClearingLines);
+        Assert.InRange(engine.LineClearProgress, 0.3f, 0.7f);
+
+        FlushLineClear(engine);
+        Assert.False(engine.IsClearingLines);
+        Assert.Equal(1, cleared);
+        Assert.Equal(0, engine.Board.GetCell(0, Bottom));
+        Assert.NotNull(engine.CurrentPiece);
+    }
+
     private static int CountOccupied(Board board)
     {
         var count = 0;
@@ -363,6 +473,10 @@ public class GameEngineTests
     {
         var field = typeof(GameEngine).GetField("_currentPiece", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
         field!.SetValue(engine, piece);
+        typeof(GameEngine).GetField("_arrowUsedThisPiece", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(engine, false);
+        typeof(GameEngine).GetField("_hardDropThisLock", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(engine, false);
     }
 
     private static void SetCanHold(GameEngine engine, bool value)

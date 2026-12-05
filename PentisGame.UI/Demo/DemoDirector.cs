@@ -3,7 +3,8 @@ using PentisGame.Core;
 namespace PentisGame.UI.Demo;
 
 /// <summary>
-/// Demonstrație vizuală lentă: coboară piesa în zona vizibilă, apoi arată comenzile.
+/// Tutorial: întâi comenzile (lent, citibil), apoi construirea unei linii
+/// din piese diferite, ca în jocul real.
 /// </summary>
 public sealed class DemoDirector
 {
@@ -13,9 +14,6 @@ public sealed class DemoDirector
     private double _holdMs;
     private bool _finished;
 
-    /// <summary>
-    /// Creează directorul pentru motorul dat.
-    /// </summary>
     public DemoDirector(GameEngine engine, int startLevel)
     {
         _ = startLevel;
@@ -23,16 +21,12 @@ public sealed class DemoDirector
         _beats = BuildScript();
     }
 
-    /// <summary>Textul afișat acum peste demonstrație.</summary>
     public string Caption { get; private set; } = "Demo Pentis";
 
-    /// <summary>True când demonstrația s-a încheiat.</summary>
     public bool IsFinished => _finished;
 
-    /// <summary>True cât timp piesa trebuie să cadă singură (gravitație).</summary>
     public bool GravityEnabled { get; private set; }
 
-    /// <summary>Pornește demonstrația de la început, cu tablă curată.</summary>
     public void Start()
     {
         _index = -1;
@@ -49,9 +43,6 @@ public sealed class DemoDirector
         Advance();
     }
 
-    /// <summary>
-    /// Avansul scriptului. Dacă pasul curent permite, aplică și gravitația.
-    /// </summary>
     public void Update(double elapsedMs)
     {
         if (_finished)
@@ -59,9 +50,10 @@ public sealed class DemoDirector
             return;
         }
 
-        if (GravityEnabled && _engine.State == GameState.Playing)
+        if (_engine.IsClearingLines
+            || (GravityEnabled && _engine.State == GameState.Playing))
         {
-            _engine.Update(elapsedMs * 0.75);
+            _engine.Update(elapsedMs);
         }
 
         _holdMs -= elapsedMs;
@@ -84,17 +76,21 @@ public sealed class DemoDirector
         }
 
         var beat = _beats[_index];
-        Caption = beat.Caption;
+        if (!string.IsNullOrWhiteSpace(beat.Caption))
+        {
+            Caption = beat.Caption;
+        }
+
         GravityEnabled = beat.AllowGravity;
-        Execute(beat.Action, beat.Repeat);
+        Execute(beat);
         _holdMs = beat.HoldMs;
     }
 
-    private void Execute(DemoAction action, int repeat)
+    private void Execute(DemoBeat beat)
     {
-        for (var i = 0; i < repeat; i++)
+        for (var i = 0; i < beat.Repeat; i++)
         {
-            switch (action)
+            switch (beat.Action)
             {
                 case DemoAction.None:
                     break;
@@ -122,21 +118,29 @@ public sealed class DemoDirector
                 case DemoAction.Hold:
                     _engine.Hold();
                     break;
+                case DemoAction.Spawn:
+                    if (beat.SpawnType is { } type)
+                    {
+                        _engine.DemoSpawnPiece(type, beat.SpawnX, beat.SpawnRotations);
+                    }
+
+                    break;
+                case DemoAction.FreshBoard:
+                    _engine.StartNewGame(GameConstants.StartLevelMin);
+                    break;
             }
         }
     }
 
-    /// <summary>
-    /// Coboară piesa până în treimea de sus a zonei vizibile, ca să se vadă pe tablă.
-    /// </summary>
     private void BringPieceIntoView()
     {
-        var targetY = GameConstants.HiddenRows + Math.Max(3, _engine.Board.VisibleHeight / 4);
+        // Coborâm până e clar vizibilă în zona de joc (nu doar pe marginea de sus).
+        var targetY = GameConstants.HiddenRows + Math.Max(5, _engine.Board.VisibleHeight / 3);
         var guard = 0;
         while (_engine.CurrentPiece is { } piece
                && piece.Y < targetY
                && _engine.State == GameState.Playing
-               && guard++ < 40)
+               && guard++ < 50)
         {
             var yBefore = piece.Y;
             _engine.Update(_engine.Score.DropIntervalMs);
@@ -149,50 +153,71 @@ public sealed class DemoDirector
 
     private static List<DemoBeat> BuildScript() =>
     [
-        new("Urmărește: piesa coboară pe tablă", DemoAction.BringIntoView, 800, 1, AllowGravity: false),
-        new("Iată piesa — cade încet în jos", DemoAction.None, 3500, 1, AllowGravity: true),
+        // Text scurt: ce tastă / ce se întâmplă. Fără „privește…”.
+        // L (nu X): rotirea trebuie să se vadă clar.
+        new("Piesa pe tablă", DemoAction.Spawn, 400, SpawnType: PentominoType.L, SpawnX: 2),
+        new("", DemoAction.BringIntoView, 400),
+        new("Cădere automată", DemoAction.None, 1400, AllowGravity: true),
 
-        new("Acum o mutăm. Tasta ←  STÂNGA", DemoAction.None, 2200, 1, AllowGravity: false),
-        new("←  o celulă la stânga", DemoAction.MoveLeft, 1200, 1, AllowGravity: false),
-        new("←  încă o dată", DemoAction.MoveLeft, 1200, 1, AllowGravity: false),
-        new("←  încă o dată", DemoAction.MoveLeft, 1600, 1, AllowGravity: false),
+        new("←  stânga", DemoAction.None, 1100),
+        new("←", DemoAction.MoveLeft, 1100),
+        new("←", DemoAction.MoveLeft, 1100),
 
-        new("Tasta →  DREAPTA", DemoAction.None, 2000, 1, AllowGravity: false),
-        new("→  o celulă la dreapta", DemoAction.MoveRight, 1200, 1, AllowGravity: false),
-        new("→  încă o dată", DemoAction.MoveRight, 1200, 1, AllowGravity: false),
-        new("→  încă o dată", DemoAction.MoveRight, 1600, 1, AllowGravity: false),
+        new("→  dreapta", DemoAction.None, 1100),
+        new("→", DemoAction.MoveRight, 1100),
+        new("→", DemoAction.MoveRight, 1100),
 
-        new("Poți roti piesa cu ↑ sau X", DemoAction.None, 2200, 1, AllowGravity: false),
-        new("↑ / X  — privește cum se rotește", DemoAction.RotateClockwise, 2000, 1, AllowGravity: false),
-        new("↑ / X  — încă o rotire", DemoAction.RotateClockwise, 2000, 1, AllowGravity: false),
-        new("Z  — rotire inversă", DemoAction.RotateCounterClockwise, 2200, 1, AllowGravity: false),
+        new("↑ / X  rotire", DemoAction.None, 1100),
+        new("↑ / X", DemoAction.RotateClockwise, 1200),
+        new("Z  rotire inversă", DemoAction.RotateCounterClockwise, 1200),
 
-        new("Cu ↓ piesa cade mai repede", DemoAction.None, 2000, 1, AllowGravity: false),
-        new("↓  cădere accelerată", DemoAction.SoftDrop, 800, 1, AllowGravity: false),
-        new("↓  cădere accelerată", DemoAction.SoftDrop, 800, 1, AllowGravity: false),
-        new("↓  cădere accelerată", DemoAction.SoftDrop, 800, 1, AllowGravity: false),
-        new("↓  cădere accelerată", DemoAction.SoftDrop, 1400, 1, AllowGravity: false),
+        new("↓  soft drop", DemoAction.None, 1100),
+        new("↓", DemoAction.SoftDrop, 400, Repeat: 4),
 
-        new("Cu C păstrezi piesa (HOLD)", DemoAction.None, 2200, 1, AllowGravity: false),
-        new("C  — piesa trece în panoul HOLD", DemoAction.Hold, 2800, 1, AllowGravity: false),
+        new("C  HOLD", DemoAction.None, 1100),
+        new("C", DemoAction.Hold, 1400),
 
-        new("Cu Spațiu piesa cade imediat", DemoAction.None, 2200, 1, AllowGravity: false),
-        new("Spațiu  — cădere instantanee", DemoAction.HardDrop, 2000, 1, AllowGravity: false),
+        new("Spațiu  hard drop", DemoAction.None, 1200),
+        new("", DemoAction.BringIntoView, 700),
+        new("", DemoAction.SoftDrop, 300, Repeat: 3),
+        new("Spațiu", DemoAction.HardDrop, 1600),
 
-        new("Piesa nouă: o coborâm ca să o vezi", DemoAction.BringIntoView, 600, 1, AllowGravity: false),
-        new("Mută…", DemoAction.MoveLeft, 1100, 1, AllowGravity: false),
-        new("…rotește…", DemoAction.RotateClockwise, 1600, 1, AllowGravity: false),
-        new("…și fixează cu Spațiu", DemoAction.HardDrop, 2000, 1, AllowGravity: false),
+        // Linie: I → V → W — aici explicațiile rămân clare
+        new("Acum facem o linie, piesă cu piesă", DemoAction.FreshBoard, 1500),
 
-        new("P / Esc = pauză   ·   F11 = ecran complet", DemoAction.None, 3000, 1, AllowGravity: false),
+        new("1) Piesa I pe stânga", DemoAction.Spawn, 1400, SpawnType: PentominoType.I, SpawnX: 0),
+        new("O coborâm…", DemoAction.BringIntoView, 350),
+        new("↓", DemoAction.SoftDrop, 280, Repeat: 3),
+        new("Spațiu — I rămâne pe stânga", DemoAction.HardDrop, 1400),
+        new("Jumătate din linie e gata", DemoAction.None, 1400),
+
+        new("2) Piesa V lângă I", DemoAction.Spawn, 1400, SpawnType: PentominoType.V, SpawnX: 5),
+        new("V coboară…", DemoAction.BringIntoView, 350),
+        new("↓", DemoAction.SoftDrop, 280, Repeat: 2),
+        new("Spațiu — V se lipește de I", DemoAction.HardDrop, 1400),
+        new("Mai lipsește colțul din dreapta", DemoAction.None, 1400),
+
+        new("3) Piesa W completează", DemoAction.Spawn, 1400, SpawnType: PentominoType.W, SpawnX: 7),
+        new("W coboară…", DemoAction.BringIntoView, 350),
+        new("↓", DemoAction.SoftDrop, 280, Repeat: 2),
+        new("Spațiu — linia se umple!", DemoAction.HardDrop, 1500),
+        new("Linia a dispărut — ai puncte", DemoAction.None, 1800),
+
+        new("În joc: la fel, tipuri diferite de piese", DemoAction.None, 1500),
+        new("Poți elimina 2–5 linii odată (Pentis)", DemoAction.None, 1500),
+        new("P / Esc = pauză   ·   F11 = ecran complet", DemoAction.None, 1400),
+        new("Gata! Enter — începe jocul", DemoAction.None, 1200),
     ];
 
     private readonly record struct DemoBeat(
         string Caption,
         DemoAction Action,
         double HoldMs,
-        int Repeat,
-        bool AllowGravity);
+        int Repeat = 1,
+        bool AllowGravity = false,
+        PentominoType? SpawnType = null,
+        int SpawnX = 0,
+        int SpawnRotations = 0);
 
     private enum DemoAction
     {
@@ -205,5 +230,7 @@ public sealed class DemoDirector
         SoftDrop,
         HardDrop,
         Hold,
+        Spawn,
+        FreshBoard,
     }
 }

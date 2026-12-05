@@ -28,39 +28,60 @@ public class ScoreManagerTests
     }
 
     [Fact]
-    public void TenthLine_RaisesLevelAfterPointsUseOldLevel()
+    public void LevelThresholds_GrowExponentially()
     {
-        var score = new ScoreManager();
-        score.Reset(1);
-        score.AddLineClear(4);
-        score.AddLineClear(4);
-        score.AddLineClear(1);
+        Assert.Equal(600, ScoreManager.PointsToAdvanceFrom(1));
+        Assert.Equal(840, ScoreManager.PointsToAdvanceFrom(2));
+        Assert.Equal(1176, ScoreManager.PointsToAdvanceFrom(3));
 
-        Assert.Equal(1, score.Level);
-        Assert.Equal(1700, score.Score);
-
-        var levels = new List<int>();
-        score.LevelChanged += () => levels.Add(score.Level);
-        score.AddLineClear(1);
-
-        Assert.Equal(2, score.Level);
-        Assert.Equal(1800, score.Score);
-        Assert.Equal([2], levels);
+        var previous = ScoreManager.PointsToAdvanceFrom(1);
+        for (var level = 2; level <= 9; level++)
+        {
+            var current = ScoreManager.PointsToAdvanceFrom(level);
+            Assert.True(current > previous, $"Pragul {level}→{level + 1} ar trebui > {previous}");
+            previous = current;
+        }
     }
 
     [Fact]
-    public void StartLevel5_ReachesLevel6AfterTenLines()
+    public void StartLevel5_NeedsSameGapAsClimbingFromFive()
     {
         var score = new ScoreManager();
         score.Reset(5);
         Assert.Equal(5, score.Level);
-        for (var i = 0; i < 5; i++)
+        Assert.Equal(ScoreManager.PointsToAdvanceFrom(5), score.PointsToNextLevel);
+
+        score.AddScoreForTests(ScoreManager.PointsToAdvanceFrom(5) - 1);
+        Assert.Equal(5, score.Level);
+        Assert.Equal(1, score.PointsToNextLevel);
+
+        score.AddScoreForTests(1);
+        Assert.Equal(6, score.Level);
+        Assert.Equal(ScoreManager.PointsToAdvanceFrom(6), score.PointsToNextLevel);
+    }
+
+    [Fact]
+    public void StartLevel1_ReachesLevel2AtFirstThreshold()
+    {
+        var score = new ScoreManager();
+        score.Reset(1);
+        var need = ScoreManager.PointsToAdvanceFrom(1);
+        score.AddScoreForTests(need - 1);
+        Assert.Equal(1, score.Level);
+        score.AddScoreForTests(1);
+        Assert.Equal(2, score.Level);
+    }
+
+    [Fact]
+    public void Cumulative_From1To10_MatchesSumOfGaps()
+    {
+        var expected = 0;
+        for (var level = 1; level <= 9; level++)
         {
-            score.AddLineClear(2);
+            expected += ScoreManager.PointsToAdvanceFrom(level);
         }
 
-        Assert.Equal(6, score.Level);
-        Assert.Equal(10, score.TotalLines);
+        Assert.Equal(expected, ScoreManager.CumulativePointsToReach(1, 10));
     }
 
     [Fact]
@@ -68,17 +89,14 @@ public class ScoreManagerTests
     {
         var score = new ScoreManager();
         score.Reset(9);
-        for (var i = 0; i < 20; i++)
-        {
-            score.AddLineClear(5);
-        }
-
+        score.AddScoreForTests(ScoreManager.PointsToAdvanceFrom(9) * 3);
         Assert.Equal(GameConstants.StartLevelMax, score.Level);
+        Assert.Equal(0, score.PointsToNextLevel);
         Assert.Equal(GameConstants.MinDropIntervalMs, score.DropIntervalMs);
     }
 
     [Fact]
-    public void DropInterval_DecreasesExponentiallyToFloorAtLevel10()
+    public void DropInterval_DecreasesExponentiallyWithLevel()
     {
         Assert.Equal(800, ScoreManager.ComputeDropInterval(1));
         Assert.Equal(100, ScoreManager.ComputeDropInterval(10));
@@ -87,14 +105,20 @@ public class ScoreManagerTests
         for (var level = 2; level <= 10; level++)
         {
             var current = ScoreManager.ComputeDropInterval(level);
-            Assert.True(current <= previous, $"Nivel {level}: {current} ar trebui ≤ {previous}");
+            Assert.True(current < previous, $"Nivel {level}: {current} ar trebui < {previous}");
             previous = current;
         }
 
-        // Creștere exponentială vizibilă pe mijlocul scării (nu liniară lentă).
-        var mid = ScoreManager.ComputeDropInterval(5);
-        Assert.True(mid < 400);
-        Assert.True(mid > 200);
+        // Creștere exponentială: fiecare pas ≈ / DropIntervalGrowth față de precedent.
+        for (var level = 2; level <= 9; level++)
+        {
+            var expected = Math.Max(
+                GameConstants.MinDropIntervalMs,
+                (int)Math.Round(
+                    GameConstants.InitialDropIntervalMs
+                    / Math.Pow(GameConstants.DropIntervalGrowth, level - 1)));
+            Assert.Equal(expected, ScoreManager.ComputeDropInterval(level));
+        }
     }
 
     [Fact]
@@ -106,6 +130,17 @@ public class ScoreManagerTests
         Assert.Equal(GameConstants.PiecePlacementPoints, score.Score);
         score.AddLineClear(1);
         Assert.Equal(GameConstants.PiecePlacementPoints + 100, score.Score);
+    }
+
+    [Fact]
+    public void ArrowAndHardDrop_AwardFlatBonuses()
+    {
+        var score = new ScoreManager();
+        score.Reset(1);
+        score.AddArrowBonus();
+        Assert.Equal(GameConstants.ArrowBonusPoints, score.Score);
+        score.AddHardDrop();
+        Assert.Equal(GameConstants.ArrowBonusPoints + GameConstants.HardDropPoints, score.Score);
     }
 
     [Fact]
@@ -124,4 +159,10 @@ public class ScoreManagerTests
         Assert.Equal(2, scoreEvents);
         Assert.Equal(0, levelEvents);
     }
+}
+
+internal static class ScoreManagerTestExtensions
+{
+    public static void AddScoreForTests(this ScoreManager score, int points) =>
+        score.AddPointsForTests(points);
 }

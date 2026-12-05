@@ -18,6 +18,10 @@ public sealed class GameEngine
     private readonly PieceFactory _factory;
     private double _gravityAccumulator;
     private Pentomino? _currentPiece;
+    private IReadOnlyList<int> _clearingRows = Array.Empty<int>();
+    private double _lineClearRemainingMs;
+    private bool _arrowUsedThisPiece;
+    private bool _hardDropThisLock;
 
     /// <summary>
     /// Creează motorul. Testele pot injecta un <see cref="Random"/> cu seed fix.
@@ -52,10 +56,22 @@ public sealed class GameEngine
     /// <summary>True cât timp Hold este permis pentru piesa curentă.</summary>
     public bool CanHold { get; private set; } = true;
 
+    /// <summary>True cât timp rulează animația de eliminare a liniilor.</summary>
+    public bool IsClearingLines => _clearingRows.Count > 0;
+
+    /// <summary>Rândurile evidențiate în timpul animației de clear (indici absoluți pe tablă).</summary>
+    public IReadOnlyList<int> ClearingRows => _clearingRows;
+
+    /// <summary>Progresul animației de clear, 0 = început, 1 = gata.</summary>
+    public float LineClearProgress =>
+        IsClearingLines
+            ? (float)Math.Clamp(1.0 - (_lineClearRemainingMs / GameConstants.LineClearFlashMs), 0, 1)
+            : 0f;
+
     /// <summary>Ridicat după fixarea unei piese în puț.</summary>
     public event Action? PieceLocked;
 
-    /// <summary>Ridicat când se elimină linii.</summary>
+    /// <summary>Ridicat când se elimină linii (după animație).</summary>
     public event Action<int>? LinesCleared;
 
     /// <summary>Ridicat când scorul se schimbă.</summary>
@@ -82,10 +98,13 @@ public sealed class GameEngine
     public IReadOnlyList<PentominoType> PeekNext(int count = 1) => _factory.Peek(count);
 
     /// <summary>
-    /// Pornește o partidă nouă de la nivelul de greutate dat
-    /// (viteză + piese deja așezate pe tablă).
+    /// Pornește o partidă nouă.
+    /// <paramref name="startLevel"/> setează viteza inițială;
+    /// <paramref name="boardFillPercent"/> umple tabla (0–75% din aria vizibilă).
     /// </summary>
-    public void StartNewGame(int startLevel = GameConstants.StartLevelMin)
+    public void StartNewGame(
+        int startLevel = GameConstants.StartLevelMin,
+        int boardFillPercent = 0)
     {
         Board.Clear();
         Score.Reset(startLevel);
@@ -93,7 +112,8 @@ public sealed class GameEngine
         HeldPiece = null;
         CanHold = true;
         _gravityAccumulator = 0;
-        StartingBoardSeeder.Seed(Board, startLevel, _random);
+        ClearLineClearState();
+        StartingBoardSeeder.Seed(Board, boardFillPercent, _random);
         SetState(GameState.Playing);
         SpawnNextPiece();
     }
@@ -103,6 +123,11 @@ public sealed class GameEngine
     /// </summary>
     public GameSnapshot CreateSnapshot()
     {
+        if (IsClearingLines)
+        {
+            CompleteLineClear();
+        }
+
         // Asigură că sacul are tipuri pe care să le salvăm.
         _ = PeekNext(1);
 
@@ -142,6 +167,8 @@ public sealed class GameEngine
         HeldPiece = snapshot.HeldPiece;
         CanHold = snapshot.CanHold;
         _gravityAccumulator = 0;
+        ResetPieceInputFlags();
+        ClearLineClearState();
 
         if (snapshot.CurrentType is { } type)
         {
@@ -193,17 +220,33 @@ public sealed class GameEngine
     }
 
     /// <summary>
-    /// Avansul timpului. Mută gravitația doar în starea Playing.
+    /// Avansul timpului: animația de clear, apoi gravitația (doar Playing).
     /// </summary>
     public void Update(double elapsedMs)
     {
-        if (State != GameState.Playing || _currentPiece is null)
+        if (State != GameState.Playing)
+        {
+            return;
+        }
+
+        if (IsClearingLines)
+        {
+            _lineClearRemainingMs -= elapsedMs;
+            if (_lineClearRemainingMs <= 0)
+            {
+                CompleteLineClear();
+            }
+
+            return;
+        }
+
+        if (_currentPiece is null)
         {
             return;
         }
 
         _gravityAccumulator += elapsedMs;
-        while (State == GameState.Playing && _gravityAccumulator >= Score.DropIntervalMs)
+        while (State == GameState.Playing && !IsClearingLines && _gravityAccumulator >= Score.DropIntervalMs)
         {
             _gravityAccumulator -= Score.DropIntervalMs;
             if (!TryMove(0, 1))
@@ -215,10 +258,28 @@ public sealed class GameEngine
     }
 
     /// <summary>Mută piesa o celulă la stânga, dacă este posibil.</summary>
-    public bool MoveLeft() => IsPlaying && TryMove(-1, 0);
+    public bool MoveLeft()
+    {
+        if (!IsPlaying || !TryMove(-1, 0))
+        {
+            return false;
+        }
+
+        _arrowUsedThisPiece = true;
+        return true;
+    }
 
     /// <summary>Mută piesa o celulă la dreapta, dacă este posibil.</summary>
-    public bool MoveRight() => IsPlaying && TryMove(1, 0);
+    public bool MoveRight()
+    {
+        if (!IsPlaying || !TryMove(1, 0))
+        {
+            return false;
+        }
+
+        _arrowUsedThisPiece = true;
+        return true;
+    }
 
     /// <summary>Rotește în sens orar, cu wall kick dacă e nevoie.</summary>
     public bool RotateClockwise() => IsPlaying && TryRotate(clockwise: true);
@@ -227,7 +288,7 @@ public sealed class GameEngine
     public bool RotateCounterClockwise() => IsPlaying && TryRotate(clockwise: false);
 
     /// <summary>
-    /// Soft drop: o celulă în jos (fără puncte) sau fixare dacă nu mai e loc.
+    /// Soft drop: o celulă în jos. Marchează săgeata (bonus +1 la plasare, fără Spațiu).
     /// </summary>
     public void SoftDrop()
     {
@@ -238,6 +299,7 @@ public sealed class GameEngine
 
         if (TryMove(0, 1))
         {
+            _arrowUsedThisPiece = true;
             _gravityAccumulator = 0;
         }
         else
@@ -247,7 +309,7 @@ public sealed class GameEngine
     }
 
     /// <summary>
-    /// Hard drop: coboară până la aterizare și fixează. Punctele se acordă doar la plasare (linii).
+    /// Hard drop: coboară până la aterizare, apoi fixează cu bonus Spațiu (+2).
     /// </summary>
     public void HardDrop()
     {
@@ -256,9 +318,44 @@ public sealed class GameEngine
             return;
         }
 
+        var fromY = _currentPiece.Y;
         var landing = GetDropPosition(_currentPiece);
-        _currentPiece.Move(0, landing.Y - _currentPiece.Y);
+        var cells = landing.Y - fromY;
+        _currentPiece.Move(0, cells);
+        _hardDropThisLock = true;
         LockCurrentPiece();
+    }
+
+    /// <summary>
+    /// Înlocuiește piesa curentă (tutorial Demo): tip, coloană și rotații date.
+    /// </summary>
+    public bool DemoSpawnPiece(PentominoType type, int x, int rotations = 0)
+    {
+        if (State != GameState.Playing)
+        {
+            return false;
+        }
+
+        if (IsClearingLines)
+        {
+            CompleteLineClear();
+        }
+
+        var piece = new Pentomino(type, x, 0);
+        for (var i = 0; i < rotations % 4; i++)
+        {
+            piece.RotateClockwise();
+        }
+
+        if (!Board.IsValidPosition(piece))
+        {
+            return false;
+        }
+
+        _currentPiece = piece;
+        _gravityAccumulator = 0;
+        ResetPieceInputFlags();
+        return true;
     }
 
     /// <summary>
@@ -285,6 +382,7 @@ public sealed class GameEngine
         _currentPiece = candidate;
         CanHold = false;
         _gravityAccumulator = 0;
+        ResetPieceInputFlags();
     }
 
     /// <summary>
@@ -392,18 +490,59 @@ public sealed class GameEngine
 
         Board.LockPiece(_currentPiece);
         Score.AddPiecePlaced();
-        PieceLocked?.Invoke();
-
-        var lines = Board.ClearFullLines();
-        if (lines > 0)
+        if (_hardDropThisLock)
         {
-            var scoredLines = Math.Min(lines, 5);
-            Score.AddLineClear(scoredLines);
-            LinesCleared?.Invoke(scoredLines);
+            Score.AddHardDrop();
+        }
+        else if (_arrowUsedThisPiece)
+        {
+            Score.AddArrowBonus();
+        }
+
+        ResetPieceInputFlags();
+        PieceLocked?.Invoke();
+        _currentPiece = null;
+        _gravityAccumulator = 0;
+
+        var fullRows = Board.FindFullRows();
+        if (fullRows.Count > 0)
+        {
+            _clearingRows = fullRows;
+            _lineClearRemainingMs = GameConstants.LineClearFlashMs;
+            return;
         }
 
         CanHold = true;
         SpawnNextPiece();
+    }
+
+    private void ResetPieceInputFlags()
+    {
+        _arrowUsedThisPiece = false;
+        _hardDropThisLock = false;
+    }
+
+    private void CompleteLineClear()
+    {
+        var rows = _clearingRows;
+        ClearLineClearState();
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        Board.ClearRows(rows);
+        var scoredLines = Math.Min(rows.Count, 5);
+        Score.AddLineClear(scoredLines);
+        LinesCleared?.Invoke(scoredLines);
+        CanHold = true;
+        SpawnNextPiece();
+    }
+
+    private void ClearLineClearState()
+    {
+        _clearingRows = Array.Empty<int>();
+        _lineClearRemainingMs = 0;
     }
 
     private void SpawnNextPiece()
@@ -419,6 +558,7 @@ public sealed class GameEngine
 
         _currentPiece = next;
         _gravityAccumulator = 0;
+        ResetPieceInputFlags();
     }
 
     private void SetState(GameState state)
