@@ -68,6 +68,9 @@ public sealed class GameEngine
             ? (float)Math.Clamp(1.0 - (_lineClearRemainingMs / GameConstants.LineClearFlashMs), 0, 1)
             : 0f;
 
+    /// <summary>Ridicat imediat înainte de fixarea piesei (pentru SFX precoce).</summary>
+    public event Action? PieceLocking;
+
     /// <summary>Ridicat după fixarea unei piese în puț.</summary>
     public event Action? PieceLocked;
 
@@ -487,6 +490,9 @@ public sealed class GameEngine
         {
             return;
         }
+
+        // SFX înainte de scrierea pe tablă — se aude puțin mai devreme.
+        PieceLocking?.Invoke();
 
         Board.LockPiece(_currentPiece);
         Score.AddPiecePlaced();

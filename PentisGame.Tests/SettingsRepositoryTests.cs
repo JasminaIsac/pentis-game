@@ -18,6 +18,10 @@ public class SettingsRepositoryTests
             {
                 Fullscreen = true,
                 DemoEnabled = false,
+                MusicEnabled = false,
+                MusicVolume = 40,
+                SfxEnabled = true,
+                SfxVolume = 80,
                 BoardWidth = 14,
                 BoardHeight = 28,
                 StartLevel = 3,
@@ -29,6 +33,10 @@ public class SettingsRepositoryTests
 
             Assert.True(loaded.Fullscreen);
             Assert.False(loaded.DemoEnabled);
+            Assert.False(loaded.MusicEnabled);
+            Assert.Equal(40, loaded.MusicVolume);
+            Assert.True(loaded.SfxEnabled);
+            Assert.Equal(80, loaded.SfxVolume);
             Assert.Equal(14, loaded.BoardWidth);
             Assert.Equal(28, loaded.BoardHeight);
             Assert.Equal(3, loaded.StartLevel);
@@ -52,6 +60,8 @@ public class SettingsRepositoryTests
             Assert.Equal(GameConstants.BoardHeight, loaded.BoardHeight);
             Assert.Equal(0, loaded.BoardFillPercent);
             Assert.True(loaded.DemoEnabled);
+            Assert.True(loaded.MusicEnabled);
+            Assert.True(loaded.SfxEnabled);
             Assert.False(loaded.Fullscreen);
         }
         finally

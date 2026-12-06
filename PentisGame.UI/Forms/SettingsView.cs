@@ -9,6 +9,14 @@ namespace PentisGame.UI.Forms;
 /// </summary>
 internal sealed class SettingsView : UserControl
 {
+    private const int ContentWidth = 520;
+    /// <summary>Marginea stângă comună — checkbox-ul WinForms are ~1px inset intern, deci -1.</summary>
+    private const int ContentPad = 24;
+    private const int CheckBoxPad = ContentPad - 1;
+    private const int ContentInnerWidth = ContentWidth - ContentPad * 2; // 472
+    private const int ButtonWidth = 160;
+    private const int ButtonGap = 16;
+
     private static readonly (int Width, int Height, string Label)[] BoardPresets =
     [
         (10, 20, "10 × 20 (minim)"),
@@ -24,15 +32,21 @@ internal sealed class SettingsView : UserControl
     private readonly GameSettings _draft;
     private readonly CheckBox _fullscreenCheck;
     private readonly CheckBox _demoCheck;
+    private readonly CheckBox _musicCheck;
+    private readonly CheckBox _sfxCheck;
+    private readonly DarkVolumeSlider _musicVolumeBar;
+    private readonly TextBox _musicVolumeValue;
+    private readonly DarkVolumeSlider _sfxVolumeBar;
+    private readonly TextBox _sfxVolumeValue;
     private readonly ComboBox? _boardSizeCombo;
     private readonly ComboBox? _fillCombo;
+    private readonly Label? _fillHint;
     private readonly NumericUpDown? _difficultyUpDown;
+    private readonly Panel _scrollHost;
     private readonly Panel _content;
+    private readonly Button _saveButton;
+    private readonly Button _backButton;
 
-    /// <param name="onFinished">Apelat la Salvează / Înapoi.</param>
-    /// <param name="allowPreGameOptions">
-    /// True din meniul principal (greutate, umplere, tablă). False din pauză / continuare.
-    /// </param>
     public SettingsView(Form owner, Action onFinished, bool allowPreGameOptions = true)
     {
         _owner = owner;
@@ -44,76 +58,72 @@ internal sealed class SettingsView : UserControl
         Dock = DockStyle.Fill;
         BackColor = Color.FromArgb(24, 24, 28);
         ForeColor = Color.White;
-        Font = new Font("Segoe UI", 12F);
+        Font = new Font("Segoe UI", 11F);
+
+        _scrollHost = new Panel
+        {
+            AutoScroll = true,
+            BackColor = Color.FromArgb(24, 24, 28),
+        };
+        Controls.Add(_scrollHost);
 
         _content = new Panel
         {
-            Size = new Size(460, allowPreGameOptions ? 560 : 320),
+            Width = ContentWidth,
             BackColor = Color.FromArgb(24, 24, 28),
         };
-        Controls.Add(_content);
+        _scrollHost.Controls.Add(_content);
 
-        var title = new Label
-        {
-            Text = "Setări",
-            Bounds = new Rectangle(0, 16, 460, 32),
-            TextAlign = ContentAlignment.MiddleCenter,
-            Font = new Font(Font.FontFamily, 16F, FontStyle.Bold),
-            ForeColor = Color.White,
-        };
-        _content.Controls.Add(title);
+        var y = 8;
 
-        _fullscreenCheck = CreateCheck("Ecran complet la startul jocului (F11 în partidă)", 60, _draft.Fullscreen);
-        _demoCheck = CreateCheck("Tutorial Demo la începutul partidei", 100, _draft.DemoEnabled);
+        AddCenteredTitle("Setări", ref y);
+        y += 8;
 
-        var buttonsTop = 250;
+        AddSection("General", ref y);
+        _fullscreenCheck = AddCheck("Ecran complet la start (F11 în joc)", ref y, _draft.Fullscreen);
+        _demoCheck = AddCheck("Tutorial Demo la începutul partidei", ref y, _draft.DemoEnabled);
+        y += 12;
+
+        AddSection("Audio", ref y);
+        _musicCheck = AddCheck("Muzică de fundal", ref y, _draft.MusicEnabled);
+        (_musicVolumeBar, _musicVolumeValue) = AddVolume("Volum muzică", ref y, _draft.MusicVolume);
+        BindEnable(_musicCheck, _musicVolumeBar, _musicVolumeValue);
+
+        _sfxCheck = AddCheck("Efecte sonore", ref y, _draft.SfxEnabled);
+        (_sfxVolumeBar, _sfxVolumeValue) = AddVolume("Volum efecte", ref y, _draft.SfxVolume);
+        BindEnable(_sfxCheck, _sfxVolumeBar, _sfxVolumeValue);
+        y += 12;
+
         if (allowPreGameOptions)
         {
-            _content.Controls.Add(CreateLabel("Dimensiunea tablei", 148));
-            _boardSizeCombo = new ComboBox
-            {
-                DropDownStyle = ComboBoxStyle.DropDownList,
-                Bounds = new Rectangle(40, 176, 380, 28),
-                BackColor = Color.FromArgb(48, 48, 56),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-            };
+            AddSection("Partidă nouă", ref y);
+            AddMuted("Aceste opțiuni se aplică doar la „Joc nou”.", ref y, height: 28);
+            y += 4;
+
+            AddFieldLabel("Dimensiunea tablei", ref y);
+            _boardSizeCombo = AddCombo(ref y);
             foreach (var preset in BoardPresets)
             {
                 _boardSizeCombo.Items.Add(preset.Label);
             }
 
             _boardSizeCombo.SelectedIndex = IndexOfPreset(_draft.BoardWidth, _draft.BoardHeight);
-            _content.Controls.Add(_boardSizeCombo);
 
-            _content.Controls.Add(CreateLabel("Umplerea tablei la Joc nou", 220));
-            _fillCombo = new ComboBox
-            {
-                DropDownStyle = ComboBoxStyle.DropDownList,
-                Bounds = new Rectangle(40, 248, 380, 28),
-                BackColor = Color.FromArgb(48, 48, 56),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-            };
+            AddFieldLabel("Umplerea tablei", ref y);
+            _fillCombo = AddCombo(ref y);
             foreach (var percent in GameConstants.BoardFillPercentOptions)
             {
                 _fillCombo.Items.Add($"{percent}%");
             }
 
             _fillCombo.SelectedIndex = IndexOfFill(_draft.BoardFillPercent);
-            _content.Controls.Add(_fillCombo);
+            _fillHint = AddMuted(" ", ref y, height: 28);
 
-            var fillHint = new Label
-            {
-                Bounds = new Rectangle(40, 284, 380, 40),
-                ForeColor = Color.FromArgb(180, 180, 190),
-            };
-            _content.Controls.Add(fillHint);
-
-            _content.Controls.Add(CreateLabel("Nivel de greutate (viteză inițială)", 332));
+            AddFieldLabel("Nivel de greutate (viteză inițială)", ref y);
             _difficultyUpDown = new NumericUpDown
             {
-                Bounds = new Rectangle(40, 360, 120, 28),
+                Location = new Point(ContentPad, y),
+                Size = new Size(96, 28),
                 Minimum = GameConstants.StartLevelMin,
                 Maximum = GameConstants.StartLevelMax,
                 Value = _draft.StartLevel,
@@ -121,14 +131,9 @@ internal sealed class SettingsView : UserControl
                 ForeColor = Color.White,
             };
             _content.Controls.Add(_difficultyUpDown);
+            y += 40;
 
-            var difficultyHint = new Label
-            {
-                Bounds = new Rectangle(40, 396, 380, 40),
-                ForeColor = Color.FromArgb(180, 180, 190),
-                Text = "Nivelul de start setează viteza. Progresul pe scor pornește de aici\n(nu primești avantaj față de cineva ajuns aici din nivel 1).",
-            };
-            _content.Controls.Add(difficultyHint);
+            AddMuted("Nivelul de start setează viteza. Progresul pe scor pornește de aici.", ref y, height: 40);
 
             void RefreshFillHint()
             {
@@ -136,77 +141,295 @@ internal sealed class SettingsView : UserControl
                     Math.Clamp(_fillCombo.SelectedIndex, 0, GameConstants.BoardFillPercentOptions.Count - 1)];
                 var preset = BoardPresets[Math.Clamp(_boardSizeCombo.SelectedIndex, 0, BoardPresets.Length - 1)];
                 var rows = StartingBoardSeeder.TargetFillRows(percent, preset.Height);
-                fillHint.Text = percent == 0
+                _fillHint.Text = percent == 0
                     ? "Tabla începe goală."
-                    : $"~{percent}% din înălțime (~{rows} din {preset.Height} rânduri pe {preset.Width}×{preset.Height}).";
+                    : $"Aprox. {percent}% din înălțime (~{rows} din {preset.Height} rânduri).";
             }
 
             _fillCombo.SelectedIndexChanged += (_, _) => RefreshFillHint();
             _boardSizeCombo.SelectedIndexChanged += (_, _) => RefreshFillHint();
             RefreshFillHint();
-
-            var hint = new Label
-            {
-                Text = "Tabla, umplerea și greutatea se aplică doar la „Joc nou”.\nNu pot fi schimbate la Continua / în timpul partidei.",
-                Bounds = new Rectangle(40, 444, 380, 48),
-                ForeColor = Color.FromArgb(180, 180, 190),
-            };
-            _content.Controls.Add(hint);
-            buttonsTop = 500;
         }
         else
         {
-            var hint = new Label
-            {
-                Text = "Umplerea, greutatea și dimensiunea tablei se aleg din meniu,\nînainte de „Joc nou”.\nF11 comută ecranul complet în partidă.",
-                Bounds = new Rectangle(40, 148, 380, 64),
-                ForeColor = Color.FromArgb(180, 180, 190),
-            };
-            _content.Controls.Add(hint);
-            buttonsTop = 240;
+            AddSection("În timpul jocului", ref y);
+            AddMuted("Tabla, umplerea și greutatea se aleg din meniu, înainte de „Joc nou”.", ref y, height: 40);
+            AddMuted("Muzica, efectele și ecranul complet se pot schimba oricând.", ref y, height: 28);
         }
 
-        _content.Controls.Add(CreateButton("Salvează", 40, buttonsTop, (_, _) => SaveAndBack()));
-        _content.Controls.Add(CreateButton("Înapoi", 240, buttonsTop, (_, _) => _onFinished()));
+        y += 16;
+        var buttonsWidth = ButtonWidth * 2 + ButtonGap;
+        var buttonsLeft = (ContentWidth - buttonsWidth) / 2;
+        _saveButton = CreateButton("Salvează", buttonsLeft, y, (_, _) => SaveAndBack());
+        _backButton = CreateButton("Înapoi", buttonsLeft + ButtonWidth + ButtonGap, y, (_, _) => _onFinished());
+        _content.Controls.Add(_saveButton);
+        _content.Controls.Add(_backButton);
+        y += 56;
 
-        Resize += (_, _) => CenterContent();
-        CenterContent();
+        _content.Height = y;
+        Resize += (_, _) => LayoutSettings();
+        LayoutSettings();
     }
 
-    private void CenterContent()
+    private void LayoutSettings()
     {
-        _content.Location = new Point(
-            Math.Max(0, (ClientSize.Width - _content.Width) / 2),
-            Math.Max(0, (ClientSize.Height - _content.Height) / 2));
+        var hostWidth = Math.Max(280, ClientSize.Width);
+        var hostHeight = Math.Max(200, ClientSize.Height);
+        _scrollHost.SetBounds(0, 0, hostWidth, hostHeight);
+
+        var contentLeft = Math.Max(0, (hostWidth - _content.Width) / 2);
+        // AutoScroll needs room; keep content at top when taller than viewport.
+        _content.Location = new Point(contentLeft, 0);
+        _content.Width = ContentWidth;
     }
 
-    private CheckBox CreateCheck(string text, int top, bool isChecked)
+    private void AddCenteredTitle(string text, ref int y)
+    {
+        var label = new Label
+        {
+            Text = text,
+            Location = new Point(0, y),
+            Size = new Size(ContentWidth, 40),
+            TextAlign = ContentAlignment.MiddleCenter,
+            Font = new Font(Font.FontFamily, 18F, FontStyle.Bold),
+            ForeColor = Color.White,
+        };
+        _content.Controls.Add(label);
+        y += 48;
+    }
+
+    private void AddSection(string text, ref int y)
+    {
+        var label = new Label
+        {
+            Text = text.ToUpperInvariant(),
+            Location = new Point(ContentPad, y),
+            AutoSize = true,
+            Font = new Font(Font.FontFamily, 10F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(140, 180, 220),
+        };
+        _content.Controls.Add(label);
+        y = label.Bottom + 8;
+    }
+
+    private void AddLabel(string text, ref int y)
+    {
+        var label = CreateTextLabel(text, ContentPad, y, Font, Color.White);
+        _content.Controls.Add(label);
+        y = label.Bottom + 4;
+    }
+
+    /// <summary>Etichetă deasupra combo / numeric — AutoSize ca să nu taie codițele (g, p).</summary>
+    private void AddFieldLabel(string text, ref int y)
+    {
+        var label = CreateTextLabel(text, ContentPad, y, Font, Color.White);
+        _content.Controls.Add(label);
+        y = label.Bottom + 5;
+    }
+
+    private Label AddMuted(string text, ref int y, int height)
+    {
+        var font = new Font(Font.FontFamily, 9.5F);
+        var label = CreateTextLabel(text, ContentPad, y, font, Color.FromArgb(168, 168, 178));
+        // Păstrează înălțimea minimă cerută pentru hint-uri pe mai multe rânduri.
+        if (label.Height < height)
+        {
+            label.AutoSize = false;
+            label.Size = new Size(ContentInnerWidth, height);
+        }
+
+        _content.Controls.Add(label);
+        y = label.Bottom + 4;
+        return label;
+    }
+
+    private static Label CreateTextLabel(string text, int x, int y, Font font, Color foreColor)
+    {
+        return new Label
+        {
+            Text = text,
+            Location = new Point(x, y),
+            AutoSize = true,
+            MaximumSize = new Size(ContentInnerWidth, 0),
+            Font = font,
+            ForeColor = foreColor,
+            // GDI TextRenderer taie uneori descender-ele în Label cu Height fix.
+            UseCompatibleTextRendering = true,
+        };
+    }
+
+    private CheckBox AddCheck(string text, ref int y, bool isChecked)
     {
         var box = new CheckBox
         {
             Text = text,
-            Bounds = new Rectangle(40, top, 380, 28),
+            // -1 compensează inset-ul temei ca patratul să stea pe aceeași linie cu label/combo.
+            Location = new Point(CheckBoxPad, y),
+            Size = new Size(ContentInnerWidth + (ContentPad - CheckBoxPad), 28),
             Checked = isChecked,
             ForeColor = Color.White,
             AutoSize = false,
+            Padding = Padding.Empty,
+            Margin = Padding.Empty,
+            UseVisualStyleBackColor = false,
+            FlatStyle = FlatStyle.Standard,
+            TextAlign = ContentAlignment.MiddleLeft,
+            CheckAlign = ContentAlignment.MiddleLeft,
         };
         _content.Controls.Add(box);
+        y += 34;
         return box;
     }
 
-    private static Label CreateLabel(string text, int top) => new()
+    private (DarkVolumeSlider Bar, TextBox Value) AddVolume(string caption, ref int y, int value)
     {
-        Text = text,
-        Bounds = new Rectangle(40, top, 380, 24),
-        ForeColor = Color.White,
-    };
+        AddLabel(caption, ref y);
+
+        // Slider + "100%" pe aceeași linie dreaptă ca dropdown-urile (ContentPad .. ContentPad+Inner).
+        const int valueWidth = 64;
+        const int gap = 12;
+        var rowRight = ContentPad + ContentInnerWidth;
+        var valueLeft = rowRight - valueWidth;
+        var barWidth = valueLeft - ContentPad - gap;
+
+        var bar = new DarkVolumeSlider
+        {
+            Location = new Point(ContentPad, y),
+            Size = new Size(barWidth, 22),
+            Minimum = 0,
+            Maximum = 100,
+            Value = Math.Clamp(value, 0, 100),
+        };
+        var idleBack = Color.FromArgb(24, 24, 28);
+        var editBack = Color.White;
+        var valueBox = new TextBox
+        {
+            Location = new Point(valueLeft, y - 1),
+            Size = new Size(valueWidth, 24),
+            Text = $"{bar.Value}%",
+            TextAlign = HorizontalAlignment.Right,
+            BorderStyle = BorderStyle.FixedSingle,
+            BackColor = idleBack,
+            ForeColor = Color.White,
+            MaxLength = 4,
+        };
+
+        void WriteBoxFromBar() => valueBox.Text = $"{bar.Value}%";
+
+        void ApplyBoxToBar()
+        {
+            var raw = valueBox.Text.Trim().TrimEnd('%').Trim();
+            if (!int.TryParse(raw, out var parsed))
+            {
+                WriteBoxFromBar();
+                return;
+            }
+
+            bar.Value = Math.Clamp(parsed, 0, 100);
+            WriteBoxFromBar();
+        }
+
+        void SetIdleLook()
+        {
+            valueBox.BackColor = idleBack;
+            valueBox.ForeColor = valueBox.Enabled ? Color.White : Color.FromArgb(120, 120, 128);
+            valueBox.BorderStyle = BorderStyle.None;
+        }
+
+        void SetEditLook()
+        {
+            valueBox.BackColor = editBack;
+            valueBox.ForeColor = Color.Black;
+            valueBox.BorderStyle = BorderStyle.FixedSingle;
+        }
+
+        bar.ValueChanged += (_, _) =>
+        {
+            if (!valueBox.Focused)
+            {
+                WriteBoxFromBar();
+            }
+        };
+
+        valueBox.Enter += (_, _) =>
+        {
+            SetEditLook();
+            valueBox.Text = bar.Value.ToString();
+            valueBox.SelectAll();
+        };
+        valueBox.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                ApplyBoxToBar();
+                _content.Focus();
+            }
+            else if (e.KeyCode == Keys.Escape)
+            {
+                e.SuppressKeyPress = true;
+                WriteBoxFromBar();
+                _content.Focus();
+            }
+        };
+        valueBox.KeyPress += (_, e) =>
+        {
+            if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar))
+            {
+                e.Handled = true;
+            }
+        };
+        valueBox.Leave += (_, _) =>
+        {
+            ApplyBoxToBar();
+            SetIdleLook();
+        };
+        SetIdleLook();
+
+        _content.Controls.Add(bar);
+        _content.Controls.Add(valueBox);
+        y += 32;
+        return (bar, valueBox);
+    }
+
+    private static void BindEnable(CheckBox toggle, DarkVolumeSlider bar, TextBox valueBox)
+    {
+        void Sync()
+        {
+            bar.Enabled = toggle.Checked;
+            valueBox.Enabled = toggle.Checked;
+            valueBox.ForeColor = toggle.Checked
+                ? Color.White
+                : Color.FromArgb(120, 120, 128);
+        }
+
+        toggle.CheckedChanged += (_, _) => Sync();
+        Sync();
+    }
+
+    private ComboBox AddCombo(ref int y)
+    {
+        var combo = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Location = new Point(ContentPad, y),
+            Size = new Size(ContentInnerWidth, 28),
+            BackColor = Color.FromArgb(48, 48, 56),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+        };
+        _content.Controls.Add(combo);
+        y += 40;
+        return combo;
+    }
 
     private static Button CreateButton(string text, int left, int top, EventHandler onClick)
     {
         var button = new Button
         {
             Text = text,
-            Bounds = new Rectangle(left, top, 160, 40),
+            Location = new Point(left, top),
+            Size = new Size(ButtonWidth, 40),
             FlatStyle = FlatStyle.Flat,
             BackColor = Color.FromArgb(48, 48, 56),
             ForeColor = Color.White,
@@ -221,6 +444,10 @@ internal sealed class SettingsView : UserControl
     {
         _draft.Fullscreen = _fullscreenCheck.Checked;
         _draft.DemoEnabled = _demoCheck.Checked;
+        _draft.MusicEnabled = _musicCheck.Checked;
+        _draft.MusicVolume = _musicVolumeBar.Value;
+        _draft.SfxEnabled = _sfxCheck.Checked;
+        _draft.SfxVolume = _sfxVolumeBar.Value;
 
         if (_allowPreGameOptions &&
             _difficultyUpDown is not null &&

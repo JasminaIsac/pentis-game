@@ -2,6 +2,7 @@ using System.Diagnostics;
 using PentisGame.Core;
 using PentisGame.Data;
 using PentisGame.Data.Models;
+using PentisGame.UI.Audio;
 using PentisGame.UI.Demo;
 using PentisGame.UI.Rendering;
 
@@ -23,6 +24,8 @@ internal sealed class GameView : UserControl
     private readonly SavedGame? _resume;
     private readonly GameSaveRepository _saves = new();
     private readonly DemoDirector _demo;
+    private readonly GameAudio _audio = new();
+    private readonly SettingsRepository _settingsRepository = new();
     private readonly System.Windows.Forms.Timer _timer;
     private readonly Font _titleFont;
     private readonly Font _labelFont;
@@ -117,9 +120,15 @@ internal sealed class GameView : UserControl
         _engine.ScoreChanged += OnScoreChanged;
         _engine.LevelChanged += OnLevelChanged;
         _engine.LinesCleared += OnLinesCleared;
-        _engine.PieceLocked += RequestRedraw;
+        _engine.PieceLocking += OnPieceLocking;
+        _engine.PieceLocked += OnPieceLocked;
         _engine.StateChanged += RequestRedraw;
-        _engine.GameOver += RequestRedraw;
+        _engine.GameOver += OnGameOver;
+        _audio.ApplySettings(
+            _settings.MusicEnabled,
+            _settings.SfxEnabled,
+            _settings.MusicVolume,
+            _settings.SfxVolume);
 
         Resize += (_, _) =>
         {
@@ -147,6 +156,7 @@ internal sealed class GameView : UserControl
 
             _lastTimestamp = Stopwatch.GetTimestamp();
             _timer.Start();
+            _audio.StartMusic();
             Focus();
         };
 
@@ -154,6 +164,7 @@ internal sealed class GameView : UserControl
         {
             _timer.Stop();
             _timer.Dispose();
+            _audio.Dispose();
             _renderer.Dispose();
             _titleFont.Dispose();
             _labelFont.Dispose();
@@ -700,6 +711,7 @@ internal sealed class GameView : UserControl
     {
         BeginInvoke(() =>
         {
+            ReloadAudioSettings();
             ClearOverlays();
             if (_engine.State != GameState.Paused)
             {
@@ -708,6 +720,20 @@ internal sealed class GameView : UserControl
 
             ShowPauseOverlay();
         });
+    }
+
+    private void ReloadAudioSettings()
+    {
+        var latest = _settingsRepository.Load();
+        _settings.MusicEnabled = latest.MusicEnabled;
+        _settings.SfxEnabled = latest.SfxEnabled;
+        _settings.MusicVolume = latest.MusicVolume;
+        _settings.SfxVolume = latest.SfxVolume;
+        _audio.ApplySettings(
+            _settings.MusicEnabled,
+            _settings.SfxEnabled,
+            _settings.MusicVolume,
+            _settings.SfxVolume);
     }
 
     private void ShowPauseOverlay()
@@ -748,6 +774,7 @@ internal sealed class GameView : UserControl
     private void LeaveGame(Action navigate)
     {
         _timer.Stop();
+        _audio.StopMusic();
         if (_host.IsFullscreen)
         {
             _host.SetFullscreen(false);
@@ -952,6 +979,7 @@ internal sealed class GameView : UserControl
             BeginDemo();
         }
 
+        _audio.StartMusic();
         Invalidate();
     }
 
@@ -982,6 +1010,7 @@ internal sealed class GameView : UserControl
         _levelTransitionRemainingMs = GameConstants.LevelTransitionMs;
         _levelTransitionActive = true;
         _transitionLevelAnnounce = newLevel;
+        _audio.PlayNewLevel();
     }
 
     private void SnapAtmosphere(int level)
@@ -1038,8 +1067,26 @@ internal sealed class GameView : UserControl
         g.DrawString(text, _overlayFont, textBrush, box.Left + padX, box.Top + padY);
     }
 
+    private void OnPieceLocking()
+    {
+        _audio.PlayPieceLock();
+    }
+
+    private void OnPieceLocked()
+    {
+        RequestRedraw();
+    }
+
+    private void OnGameOver()
+    {
+        _audio.StopMusic();
+        _audio.PlayGameOver();
+        RequestRedraw();
+    }
+
     private void OnLinesCleared(int _)
     {
+        _audio.PlayLineClear();
         _displayLines = _engine.Score.TotalLines;
         _displayScore = _engine.Score.Score;
         _displayLevel = _engine.Score.Level;

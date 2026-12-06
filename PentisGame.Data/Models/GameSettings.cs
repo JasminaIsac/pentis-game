@@ -7,8 +7,17 @@ namespace PentisGame.Data.Models;
 /// </summary>
 public sealed class GameSettings
 {
-    /// <summary>Sunetul este activ.</summary>
-    public bool SoundEnabled { get; set; } = true;
+    /// <summary>Muzica de fundal este activă.</summary>
+    public bool MusicEnabled { get; set; } = true;
+
+    /// <summary>Volumul muzicii de fundal (0–100).</summary>
+    public int MusicVolume { get; set; } = 45;
+
+    /// <summary>Efectele sonore (blocuri / linii) sunt active.</summary>
+    public bool SfxEnabled { get; set; } = true;
+
+    /// <summary>Volumul efectelor sonore (0–100).</summary>
+    public int SfxVolume { get; set; } = 100;
 
     /// <summary>Umbra piesei (ghost) este activă.</summary>
     public bool GhostEnabled { get; set; } = true;
@@ -44,6 +53,8 @@ public sealed class GameSettings
     public void Clamp()
     {
         StartLevel = Math.Clamp(StartLevel, GameConstants.StartLevelMin, GameConstants.StartLevelMax);
+        MusicVolume = Math.Clamp(MusicVolume, 0, 100);
+        SfxVolume = Math.Clamp(SfxVolume, 0, 100);
         BoardFillPercent = StartingBoardSeeder.ClampFillPercent(BoardFillPercent);
         BoardWidth = Math.Clamp(BoardWidth, GameConstants.BoardWidth, GameConstants.MaxBoardWidth);
         BoardHeight = Math.Clamp(BoardHeight, GameConstants.BoardHeight, GameConstants.MaxBoardHeight);
@@ -56,7 +67,10 @@ public sealed class GameSettings
     /// <summary>Copie profundă a setărilor.</summary>
     public GameSettings Clone() => new()
     {
-        SoundEnabled = SoundEnabled,
+        MusicEnabled = MusicEnabled,
+        MusicVolume = MusicVolume,
+        SfxEnabled = SfxEnabled,
+        SfxVolume = SfxVolume,
         GhostEnabled = GhostEnabled,
         StartLevel = StartLevel,
         BoardFillPercent = BoardFillPercent,
