@@ -1,22 +1,28 @@
 using PentisGame.Core;
 using PentisGame.Data;
+using PentisGame.Data.Models;
 
 namespace PentisGame.UI.Forms;
 
 /// <summary>
-/// Cerere nume + parolă înainte de un joc nou.
+/// Colectează nume + parolă înainte de salvare (nu la startul partidei).
 /// </summary>
 internal sealed class NameEntryView : UserControl
 {
-    private readonly IAppHost _host;
+    private readonly Form _shell;
+    private readonly Action _onCancel;
+    private readonly Action<string, string, string> _onConfirmed;
     private readonly Panel _content;
     private readonly TextBox _nameBox;
     private readonly TextBox _keywordBox;
     private readonly TextBox _confirmBox;
 
-    public NameEntryView(IAppHost host)
+    public NameEntryView(Form shell, Action onCancel, Action<string, string, string> onConfirmed)
     {
-        _host = host;
+        _shell = shell;
+        _onCancel = onCancel;
+        _onConfirmed = onConfirmed;
+
         Dock = DockStyle.Fill;
         BackColor = Color.FromArgb(24, 24, 28);
         Font = new Font("Segoe UI", 12F);
@@ -30,7 +36,7 @@ internal sealed class NameEntryView : UserControl
 
         _content.Controls.Add(new Label
         {
-            Text = "Joc nou",
+            Text = "Salvare",
             Bounds = new Rectangle(0, 16, 420, 36),
             TextAlign = ContentAlignment.MiddleCenter,
             Font = new Font(Font.FontFamily, 18F, FontStyle.Bold),
@@ -91,13 +97,13 @@ internal sealed class NameEntryView : UserControl
             if (e.KeyCode == Keys.Enter)
             {
                 e.SuppressKeyPress = true;
-                Start();
+                Confirm();
             }
         };
         _content.Controls.Add(_confirmBox);
 
-        _content.Controls.Add(CreateButton("Începe", 40, 300, (_, _) => Start()));
-        _content.Controls.Add(CreateButton("Înapoi", 220, 300, (_, _) => _host.ShowMenu()));
+        _content.Controls.Add(CreateButton("Salvează", 40, 300, (_, _) => Confirm()));
+        _content.Controls.Add(CreateButton("Înapoi", 220, 300, (_, _) => _onCancel()));
 
         Resize += (_, _) => CenterContent();
         Load += (_, _) =>
@@ -108,14 +114,14 @@ internal sealed class NameEntryView : UserControl
         CenterContent();
     }
 
-    private void Start()
+    private void Confirm()
     {
         var name = _nameBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(name))
         {
             MessageBox.Show(
-                _host.Shell,
-                "Introdu un nume pentru a începe.",
+                _shell,
+                "Introdu un nume pentru salvare.",
                 "Nume",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
@@ -127,7 +133,7 @@ internal sealed class NameEntryView : UserControl
         if (string.IsNullOrWhiteSpace(keyword))
         {
             MessageBox.Show(
-                _host.Shell,
+                _shell,
                 "Introdu o parolă.",
                 "Parolă",
                 MessageBoxButtons.OK,
@@ -139,7 +145,7 @@ internal sealed class NameEntryView : UserControl
         if (keyword != _confirmBox.Text)
         {
             MessageBox.Show(
-                _host.Shell,
+                _shell,
                 "Parolele nu coincid.",
                 "Parolă",
                 MessageBoxButtons.OK,
@@ -149,7 +155,7 @@ internal sealed class NameEntryView : UserControl
         }
 
         var (salt, hash) = KeywordProtector.HashKeyword(keyword);
-        _host.ShowGame(name, salt, hash);
+        _onConfirmed(SavedGame.SanitizeName(name), salt, hash);
     }
 
     private void CenterContent()

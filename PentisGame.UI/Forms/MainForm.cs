@@ -52,25 +52,12 @@ public sealed class MainForm : Form, IAppHost
     }
 
     /// <inheritdoc />
-    public void ShowNameEntry()
-    {
-        Text = "Pentis — Nume";
-        SwapView(new NameEntryView(this));
-    }
-
-    /// <inheritdoc />
-    public void ShowContinue()
-    {
-        Text = "Pentis — Continuă";
-        SwapView(new ContinueView(this));
-    }
-
-    /// <inheritdoc />
-    public void ShowGame(string playerName, string keywordSaltHex, string keywordHashHex)
+    public void ShowNewGame()
     {
         Text = "Pentis — Joc";
         var settings = _settingsRepository.Load();
-        var game = new GameView(this, settings, playerName, keywordSaltHex, keywordHashHex);
+        // Autentificarea (nume + parolă) se cere doar la salvare.
+        var game = new GameView(this, settings, playerName: "", keywordSaltHex: "", keywordHashHex: "");
         SwapView(game);
         game.Focus();
 
@@ -78,6 +65,13 @@ public sealed class MainForm : Form, IAppHost
         {
             SetFullscreen(true);
         }
+    }
+
+    /// <inheritdoc />
+    public void ShowContinue()
+    {
+        Text = "Pentis — Continuă";
+        SwapView(new ContinueView(this));
     }
 
     /// <inheritdoc />

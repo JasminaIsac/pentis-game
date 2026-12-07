@@ -18,9 +18,9 @@ internal sealed class GameView : UserControl
     private readonly BoardRenderer _renderer;
     private readonly Theme _theme;
     private readonly GameSettings _settings;
-    private readonly string _playerName;
-    private readonly string _keywordSaltHex;
-    private readonly string _keywordHashHex;
+    private string _playerName;
+    private string _keywordSaltHex;
+    private string _keywordHashHex;
     private readonly SavedGame? _resume;
     private readonly GameSaveRepository _saves = new();
     private readonly DemoDirector _demo;
@@ -59,6 +59,7 @@ internal sealed class GameView : UserControl
     private bool _demoActive;
     private PauseMenuOverlay? _pauseMenu;
     private SettingsView? _settingsOverlay;
+    private NameEntryView? _nameEntryOverlay;
 
     private LevelAtmosphere _atmosphereFrom;
     private LevelAtmosphere _atmosphereTo;
@@ -77,9 +78,10 @@ internal sealed class GameView : UserControl
         _host = host;
         _settings = settings.Clone();
         _settings.Clamp();
-        _playerName = SavedGame.SanitizeName(playerName);
-        _keywordSaltHex = keywordSaltHex;
-        _keywordHashHex = keywordHashHex;
+        // Jocul nou pornește fără identitate; nume/parolă se cer doar la salvare.
+        _playerName = string.IsNullOrWhiteSpace(playerName) ? "" : SavedGame.SanitizeName(playerName);
+        _keywordSaltHex = keywordSaltHex ?? "";
+        _keywordHashHex = keywordHashHex ?? "";
         _resume = resume;
 
         Dock = DockStyle.Fill;
@@ -245,8 +247,8 @@ internal sealed class GameView : UserControl
             return true;
         }
 
-        // Setările din pauză își gestionează singure inputul.
-        if (_settingsOverlay is not null)
+        // Overlay-urile de setări / autentificare își gestionează singure inputul.
+        if (_settingsOverlay is not null || _nameEntryOverlay is not null)
         {
             return false;
         }
@@ -648,7 +650,7 @@ internal sealed class GameView : UserControl
         }
 
         // Overlay-urile UI acoperă ecranul; nu mai desenăm textul vechi de pauză.
-        if (_pauseMenu is not null || _settingsOverlay is not null)
+        if (_pauseMenu is not null || _settingsOverlay is not null || _nameEntryOverlay is not null)
         {
             return;
         }
@@ -671,7 +673,10 @@ internal sealed class GameView : UserControl
 
     private void OpenPauseMenu()
     {
-        if (_pauseMenu is not null || _settingsOverlay is not null || _engine.State == GameState.GameOver)
+        if (_pauseMenu is not null ||
+            _settingsOverlay is not null ||
+            _nameEntryOverlay is not null ||
+            _engine.State == GameState.GameOver)
         {
             return;
         }
@@ -764,6 +769,13 @@ internal sealed class GameView : UserControl
             _settingsOverlay.Dispose();
             _settingsOverlay = null;
         }
+
+        if (_nameEntryOverlay is not null)
+        {
+            Controls.Remove(_nameEntryOverlay);
+            _nameEntryOverlay.Dispose();
+            _nameEntryOverlay = null;
+        }
     }
 
     private void ExitFromPauseMenu()
@@ -783,6 +795,11 @@ internal sealed class GameView : UserControl
         navigate();
     }
 
+    private bool HasSaveIdentity =>
+        !string.IsNullOrWhiteSpace(_playerName) &&
+        !string.IsNullOrWhiteSpace(_keywordSaltHex) &&
+        !string.IsNullOrWhiteSpace(_keywordHashHex);
+
     private void OfferSaveAndLeave(bool finished)
     {
         if (_demoActive)
@@ -792,8 +809,12 @@ internal sealed class GameView : UserControl
         }
 
         var prompt = finished
-            ? $"Salvezi rezultatul lui {_playerName} în clasament?\nDacă alegi Nu, înregistrarea va fi ștearsă."
-            : $"Salvezi progresul lui {_playerName}? Vei putea continua mai târziu.";
+            ? HasSaveIdentity
+                ? $"Salvezi rezultatul lui {_playerName} în clasament?\nDacă alegi Nu, înregistrarea va fi ștearsă."
+                : "Salvezi rezultatul în clasament?\nDacă alegi Nu, partida nu va fi înregistrată."
+            : HasSaveIdentity
+                ? $"Salvezi progresul lui {_playerName}? Vei putea continua mai târziu."
+                : "Salvezi progresul? Vei putea continua mai târziu.";
 
         var result = MessageBox.Show(
             _host.Shell,
@@ -818,28 +839,22 @@ internal sealed class GameView : UserControl
 
         if (result == DialogResult.Yes)
         {
-            try
+            if (HasSaveIdentity)
             {
-                var snapshot = _engine.CreateSnapshot();
-                var isFinished = finished || snapshot.IsGameOver;
-                var record = SavedGame.FromSnapshot(_playerName, snapshot, isFinished);
-                record.KeywordSaltHex = _keywordSaltHex;
-                record.KeywordHashHex = _keywordHashHex;
-                _saves.Upsert(record);
+                TryPersistAndLeave(finished);
+                return;
             }
-            catch (IOException ex)
-            {
-                MessageBox.Show(
-                    _host.Shell,
-                    $"Nu am putut salva.\n{ex.Message}",
-                    "Salvare",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
-            }
+
+            // Joc nou fără autentificare: ecranul nume/parolă apare doar acum.
+            ShowNameEntryForSave(finished);
+            return;
         }
-        else if (result == DialogResult.No && (finished || _engine.State == GameState.GameOver))
+
+        if (result == DialogResult.No &&
+            (finished || _engine.State == GameState.GameOver) &&
+            HasSaveIdentity)
         {
-            // Refuzul clasamentului după game over șterge complet înregistrarea jucătorului.
+            // Refuzul clasamentului după game over șterge înregistrarea existentă.
             try
             {
                 _saves.DeleteByName(_playerName);
@@ -853,6 +868,79 @@ internal sealed class GameView : UserControl
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
             }
+        }
+
+        LeaveGame(_host.ShowMenu);
+    }
+
+    private void ShowNameEntryForSave(bool finished)
+    {
+        BeginInvoke(() =>
+        {
+            ClearOverlays();
+            ClearHeldKeys();
+            if (_engine.State == GameState.Playing)
+            {
+                _engine.Pause();
+            }
+
+            _nameEntryOverlay = new NameEntryView(
+                _host.Shell,
+                onCancel: () => CancelNameEntry(finished),
+                onConfirmed: (name, salt, hash) =>
+                {
+                    _playerName = name;
+                    _keywordSaltHex = salt;
+                    _keywordHashHex = hash;
+                    TryPersistAndLeave(finished);
+                });
+            Controls.Add(_nameEntryOverlay);
+            _nameEntryOverlay.BringToFront();
+            _nameEntryOverlay.Focus();
+            Invalidate();
+        });
+    }
+
+    private void CancelNameEntry(bool finished)
+    {
+        BeginInvoke(() =>
+        {
+            ClearOverlays();
+            if (finished || _engine.State == GameState.GameOver)
+            {
+                Focus();
+                Invalidate();
+                return;
+            }
+
+            if (_engine.State != GameState.Paused)
+            {
+                _engine.Pause();
+            }
+
+            ShowPauseOverlay();
+        });
+    }
+
+    private void TryPersistAndLeave(bool finished)
+    {
+        try
+        {
+            var snapshot = _engine.CreateSnapshot();
+            var isFinished = finished || snapshot.IsGameOver;
+            var record = SavedGame.FromSnapshot(_playerName, snapshot, isFinished);
+            record.KeywordSaltHex = _keywordSaltHex;
+            record.KeywordHashHex = _keywordHashHex;
+            _saves.Upsert(record);
+        }
+        catch (IOException ex)
+        {
+            MessageBox.Show(
+                _host.Shell,
+                $"Nu am putut salva.\n{ex.Message}",
+                "Salvare",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
         }
 
         LeaveGame(_host.ShowMenu);

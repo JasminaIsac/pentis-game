@@ -9,11 +9,9 @@ internal interface IAppHost
 {
     void ShowMenu();
 
-    void ShowNameEntry();
+    void ShowNewGame();
 
     void ShowContinue();
-
-    void ShowGame(string playerName, string keywordSaltHex, string keywordHashHex);
 
     void ShowGame(SavedGame savedGame);
 

@@ -28,7 +28,7 @@ internal sealed class MenuView : UserControl
         };
         Controls.Add(_title);
 
-        _buttons.Add(CreateButton("Joc nou", (_, _) => _host.ShowNameEntry()));
+        _buttons.Add(CreateButton("Joc nou", (_, _) => _host.ShowNewGame()));
 
         var hasContinuable = new GameSaveRepository().LoadContinuable().Count > 0;
         if (hasContinuable)
