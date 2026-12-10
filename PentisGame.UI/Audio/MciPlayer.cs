@@ -5,10 +5,13 @@ using System.Text;
 namespace PentisGame.UI.Audio;
 
 /// <summary>
-/// Redare MCI pentru fișiere audio (mp3/m4a/wav), cu alias unic și volum 0–100.
+/// Redare MCI pentru fișiere audio (mp3/m4a/wav). Deschide o dată, reia fără reopen
+/// (open/close pe UI thread la fiecare Space bloca aplicația).
 /// </summary>
 internal sealed class MciPlayer : IDisposable
 {
+    private static readonly object MciGate = new();
+
     private readonly string _alias;
     private readonly string _path;
     private readonly bool _ownsFile;
@@ -22,6 +25,16 @@ internal sealed class MciPlayer : IDisposable
         _ownsFile = ownsFile;
     }
 
+    /// <summary>Deschide fișierul o dată (ideal la pornire, în afara UI).</summary>
+    public void WarmUp()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        lock (MciGate)
+        {
+            EnsureOpen_NoLock();
+        }
+    }
+
     public void Play(bool loop, int volumePercent = 100)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -30,30 +43,37 @@ internal sealed class MciPlayer : IDisposable
             return;
         }
 
-        Close();
-        var quoted = _path.Replace("\"", "");
-        if (Send($"open \"{quoted}\" type mpegvideo alias {_alias}") != 0)
+        lock (MciGate)
         {
-            if (Send($"open \"{quoted}\" alias {_alias}") != 0)
+            if (!EnsureOpen_NoLock())
             {
                 return;
             }
-        }
 
-        _open = true;
-        var vol = Math.Clamp(volumePercent, 0, 100) * 10; // MCI: 0–1000
-        Send($"setaudio {_alias} volume to {vol}");
-        Send(loop ? $"play {_alias} repeat" : $"play {_alias}");
+            Send($"stop {_alias}");
+            // "seek to start" pe mp3/mpegvideo poate bloca lung — preferăm play from 0.
+            Send($"play {_alias} from 0" + (loop ? " repeat" : string.Empty));
+            var vol = Math.Clamp(volumePercent, 0, 100) * 10; // MCI: 0–1000
+            Send($"setaudio {_alias} volume to {vol}");
+        }
     }
 
     public void Stop()
     {
-        if (_disposed || !_open)
+        if (_disposed)
         {
             return;
         }
 
-        Send($"stop {_alias}");
+        lock (MciGate)
+        {
+            if (!_open)
+            {
+                return;
+            }
+
+            Send($"stop {_alias}");
+        }
     }
 
     public void Dispose()
@@ -63,7 +83,11 @@ internal sealed class MciPlayer : IDisposable
             return;
         }
 
-        Close();
+        lock (MciGate)
+        {
+            Close_NoLock();
+        }
+
         if (_ownsFile)
         {
             try
@@ -84,7 +108,32 @@ internal sealed class MciPlayer : IDisposable
         _disposed = true;
     }
 
-    private void Close()
+    private bool EnsureOpen_NoLock()
+    {
+        if (_open)
+        {
+            return true;
+        }
+
+        if (!File.Exists(_path))
+        {
+            return false;
+        }
+
+        var quoted = _path.Replace("\"", "");
+        if (Send($"open \"{quoted}\" type mpegvideo alias {_alias}") != 0)
+        {
+            if (Send($"open \"{quoted}\" alias {_alias}") != 0)
+            {
+                return false;
+            }
+        }
+
+        _open = true;
+        return true;
+    }
+
+    private void Close_NoLock()
     {
         if (!_open)
         {

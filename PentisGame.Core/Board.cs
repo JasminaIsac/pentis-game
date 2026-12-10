@@ -6,6 +6,8 @@
 public sealed class Board
 {
     private readonly int[,] _cells;
+    private readonly int[,] _pieceIds;
+    private int _nextPieceId = 1;
 
     /// <summary>
     /// Creează un puț cu dimensiunile implicite din <see cref="GameConstants"/>.
@@ -22,7 +24,9 @@ public sealed class Board
     {
         Width = Math.Clamp(width, GameConstants.BoardWidth, GameConstants.MaxBoardWidth);
         VisibleHeight = Math.Clamp(height, GameConstants.BoardHeight, GameConstants.MaxBoardHeight);
-        _cells = new int[VisibleHeight + GameConstants.HiddenRows, Width];
+        var rows = VisibleHeight + GameConstants.HiddenRows;
+        _cells = new int[rows, Width];
+        _pieceIds = new int[rows, Width];
     }
 
     /// <summary>Numărul de coloane.</summary>
@@ -64,9 +68,11 @@ public sealed class Board
     public void LockPiece(Pentomino piece)
     {
         var colorId = PentominoCatalog.GetColorId(piece.Type);
+        var pieceId = _nextPieceId++;
         foreach (var (x, y) in piece.GetCells())
         {
             _cells[y, x] = colorId;
+            _pieceIds[y, x] = pieceId;
         }
     }
 
@@ -74,7 +80,19 @@ public sealed class Board
     public int GetCell(int x, int y) => _cells[y, x];
 
     /// <summary>Scrie o valoare în grilă. Folosit de teste pentru aranjamente controlate.</summary>
-    internal void SetCell(int x, int y, int value) => _cells[y, x] = value;
+    internal void SetCell(int x, int y, int value) =>
+        SetCell(x, y, value, value == PentominoCatalog.EmptyCell ? 0 : _nextPieceId++);
+
+    /// <summary>Scrie culoare + id piesă (același id = aceeași figură rigidă).</summary>
+    internal void SetCell(int x, int y, int value, int pieceId)
+    {
+        _cells[y, x] = value;
+        _pieceIds[y, x] = value == PentominoCatalog.EmptyCell ? 0 : pieceId;
+        if (pieceId >= _nextPieceId)
+        {
+            _nextPieceId = pieceId + 1;
+        }
+    }
 
     /// <summary>Exportă toate celulele, pe rânduri (row-major).</summary>
     public int[] ExportCells()
@@ -104,12 +122,20 @@ public sealed class Board
             for (var x = 0; x < Width; x++)
             {
                 _cells[y, x] = cells[y * Width + x];
+                _pieceIds[y, x] = 0;
             }
         }
+
+        RebuildPieceIdsFromColors();
     }
 
     /// <summary>Toate celulele redevin libere.</summary>
-    public void Clear() => Array.Clear(_cells);
+    public void Clear()
+    {
+        Array.Clear(_cells);
+        Array.Clear(_pieceIds);
+        _nextPieceId = 1;
+    }
 
     /// <summary>Indicii rândurilor în care toate celulele sunt ocupate.</summary>
     public IReadOnlyList<int> FindFullRows()
@@ -137,7 +163,8 @@ public sealed class Board
     }
 
     /// <summary>
-    /// Șterge rândurile primite și coboară conținutul de deasupra, păstrând ordinea.
+    /// Șterge rândurile primite, coboară pe rânduri, apoi lasă fiecare figură
+    /// (acelasi lock) să cadă integral cât încape în goluri — o singură trecere.
     /// </summary>
     public void ClearRows(IReadOnlyList<int> rows)
     {
@@ -147,7 +174,8 @@ public sealed class Board
         }
 
         var toClear = new HashSet<int>(rows);
-        var next = new int[TotalRows, Width];
+        var nextCells = new int[TotalRows, Width];
+        var nextIds = new int[TotalRows, Width];
         var writeRow = TotalRows - 1;
 
         for (var readRow = TotalRows - 1; readRow >= 0; readRow--)
@@ -159,13 +187,17 @@ public sealed class Board
 
             for (var col = 0; col < Width; col++)
             {
-                next[writeRow, col] = _cells[readRow, col];
+                nextCells[writeRow, col] = _cells[readRow, col];
+                nextIds[writeRow, col] = _pieceIds[readRow, col];
             }
 
             writeRow--;
         }
 
-        Array.Copy(next, _cells, next.Length);
+        Array.Copy(nextCells, _cells, nextCells.Length);
+        Array.Copy(nextIds, _pieceIds, nextIds.Length);
+
+        SettleFloatingPieces();
     }
 
     /// <summary>
@@ -176,5 +208,206 @@ public sealed class Board
         var fullRows = FindFullRows();
         ClearRows(fullRows);
         return fullRows.Count;
+    }
+
+    private void RebuildPieceIdsFromColors()
+    {
+        Array.Clear(_pieceIds);
+        _nextPieceId = 1;
+        var visited = new bool[TotalRows, Width];
+
+        for (var y = 0; y < TotalRows; y++)
+        {
+            for (var x = 0; x < Width; x++)
+            {
+                if (visited[y, x] || _cells[y, x] == PentominoCatalog.EmptyCell)
+                {
+                    continue;
+                }
+
+                var color = _cells[y, x];
+                var id = _nextPieceId++;
+                Flood(x, y, color, id, visited);
+            }
+        }
+    }
+
+    private void Flood(int startX, int startY, int color, int id, bool[,] visited)
+    {
+        var stack = new Stack<(int X, int Y)>();
+        stack.Push((startX, startY));
+        visited[startY, startX] = true;
+
+        while (stack.Count > 0)
+        {
+            var (cx, cy) = stack.Pop();
+            _pieceIds[cy, cx] = id;
+
+            Try(cx + 1, cy);
+            Try(cx - 1, cy);
+            Try(cx, cy + 1);
+            Try(cx, cy - 1);
+
+            void Try(int nx, int ny)
+            {
+                if (!IsInside(nx, ny) || visited[ny, nx] || _cells[ny, nx] != color)
+                {
+                    return;
+                }
+
+                visited[ny, nx] = true;
+                stack.Push((nx, ny));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Fiecare piesă (același pieceId) cade ca un tot, cât permite spațiul.
+    /// </summary>
+    private void SettleFloatingPieces()
+    {
+        var pieces = FindPiecesById();
+        pieces.Sort((a, b) => b.MaxY.CompareTo(a.MaxY));
+
+        foreach (var piece in pieces)
+        {
+            DropPiece(piece);
+        }
+    }
+
+    private readonly record struct Cell(int X, int Y, int Color, int PieceId);
+
+    private sealed class PieceGroup
+    {
+        public List<Cell> Cells { get; } = [];
+        public int MaxY { get; set; }
+    }
+
+    private List<PieceGroup> FindPiecesById()
+    {
+        var visited = new bool[TotalRows, Width];
+        var result = new List<PieceGroup>();
+
+        for (var y = 0; y < TotalRows; y++)
+        {
+            for (var x = 0; x < Width; x++)
+            {
+                if (visited[y, x] || _cells[y, x] == PentominoCatalog.EmptyCell)
+                {
+                    continue;
+                }
+
+                var pieceId = _pieceIds[y, x];
+                var group = new PieceGroup();
+                var stack = new Stack<(int X, int Y)>();
+                stack.Push((x, y));
+                visited[y, x] = true;
+
+                while (stack.Count > 0)
+                {
+                    var (cx, cy) = stack.Pop();
+                    group.Cells.Add(new Cell(cx, cy, _cells[cy, cx], pieceId));
+                    if (cy > group.MaxY)
+                    {
+                        group.MaxY = cy;
+                    }
+
+                    Try(cx + 1, cy);
+                    Try(cx - 1, cy);
+                    Try(cx, cy + 1);
+                    Try(cx, cy - 1);
+
+                    void Try(int nx, int ny)
+                    {
+                        if (!IsInside(nx, ny) || visited[ny, nx] || _cells[ny, nx] == PentominoCatalog.EmptyCell)
+                        {
+                            return;
+                        }
+
+                        if (pieceId != 0)
+                        {
+                            if (_pieceIds[ny, nx] != pieceId)
+                            {
+                                return;
+                            }
+                        }
+                        else if (_cells[ny, nx] != _cells[cy, cx])
+                        {
+                            return;
+                        }
+
+                        visited[ny, nx] = true;
+                        stack.Push((nx, ny));
+                    }
+                }
+
+                result.Add(group);
+            }
+        }
+
+        return result;
+    }
+
+    private void DropPiece(PieceGroup piece)
+    {
+        if (piece.Cells.Count == 0)
+        {
+            return;
+        }
+
+        var self = new HashSet<(int X, int Y)>(piece.Cells.Count);
+        foreach (var cell in piece.Cells)
+        {
+            self.Add((cell.X, cell.Y));
+        }
+
+        var drop = 0;
+        var limit = TotalRows;
+        while (drop < limit && CanShift(piece.Cells, self, drop + 1))
+        {
+            drop++;
+        }
+
+        if (drop == 0)
+        {
+            return;
+        }
+
+        foreach (var cell in piece.Cells)
+        {
+            _cells[cell.Y, cell.X] = PentominoCatalog.EmptyCell;
+            _pieceIds[cell.Y, cell.X] = 0;
+        }
+
+        foreach (var cell in piece.Cells)
+        {
+            _cells[cell.Y + drop, cell.X] = cell.Color;
+            _pieceIds[cell.Y + drop, cell.X] = cell.PieceId;
+        }
+    }
+
+    private bool CanShift(List<Cell> cells, HashSet<(int X, int Y)> self, int dy)
+    {
+        foreach (var cell in cells)
+        {
+            var nx = cell.X;
+            var ny = cell.Y + dy;
+            if (!IsInside(nx, ny))
+            {
+                return false;
+            }
+
+            if (self.Contains((nx, ny)))
+            {
+                continue;
+            }
+
+            if (_cells[ny, nx] != PentominoCatalog.EmptyCell)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

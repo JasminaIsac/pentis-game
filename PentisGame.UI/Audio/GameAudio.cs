@@ -44,6 +44,21 @@ internal sealed class GameAudio : IDisposable
 
         _music.MediaEnded += OnMusicEnded;
         _music.MediaFailed += (_, _) => { };
+
+        // Deschide SFX o dată în fundal — primul Space nu mai așteaptă open MCI pe UI.
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            try
+            {
+                _blockFall.WarmUp();
+                _newLevel.WarmUp();
+                _gameOver.WarmUp();
+                _lineClear.WarmUp();
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        });
     }
 
     public void ApplySettings(bool musicEnabled, bool sfxEnabled, int musicVolumePercent, int sfxVolumePercent)
@@ -169,13 +184,23 @@ internal sealed class GameAudio : IDisposable
             return;
         }
 
-        try
+        // MCI pe UI thread blochează Space câteva sute de ms–secunde.
+        var volume = _sfxVolumePercent;
+        ThreadPool.QueueUserWorkItem(_ =>
         {
-            player.Play(loop: false, volumePercent: _sfxVolumePercent);
-        }
-        catch (InvalidOperationException)
-        {
-        }
+            if (_disposed || !_sfxEnabled)
+            {
+                return;
+            }
+
+            try
+            {
+                player.Play(loop: false, volumePercent: volume);
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        });
     }
 
     private static string ResolveEffectsDirectory()
