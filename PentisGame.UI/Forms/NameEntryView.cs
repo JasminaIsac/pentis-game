@@ -10,6 +10,7 @@ namespace PentisGame.UI.Forms;
 internal sealed class NameEntryView : UserControl
 {
     private readonly Form _shell;
+    private readonly GameSaveRepository _saves;
     private readonly Action _onCancel;
     private readonly Action<string, string, string> _onConfirmed;
     private readonly Panel _content;
@@ -17,9 +18,14 @@ internal sealed class NameEntryView : UserControl
     private readonly TextBox _keywordBox;
     private readonly TextBox _confirmBox;
 
-    public NameEntryView(Form shell, Action onCancel, Action<string, string, string> onConfirmed)
+    public NameEntryView(
+        Form shell,
+        GameSaveRepository saves,
+        Action onCancel,
+        Action<string, string, string> onConfirmed)
     {
         _shell = shell;
+        _saves = saves;
         _onCancel = onCancel;
         _onConfirmed = onConfirmed;
 
@@ -154,8 +160,39 @@ internal sealed class NameEntryView : UserControl
             return;
         }
 
+        var cleanName = SavedGame.SanitizeName(name);
+        switch (_saves.CheckNameClaim(cleanName, keyword))
+        {
+            case NameClaimResult.Taken:
+                MessageBox.Show(
+                    _shell,
+                    $"Numele „{cleanName}” este deja folosit.\n" +
+                    "Dacă salvarea este a ta, introdu parola ei. Altfel, alege alt nume.",
+                    "Nume",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                _nameBox.Focus();
+                _nameBox.SelectAll();
+                return;
+
+            case NameClaimResult.Owned:
+                var overwrite = MessageBox.Show(
+                    _shell,
+                    $"Există deja o salvare pentru „{cleanName}”.\n" +
+                    "Ea va fi înlocuită cu partida curentă. Continui?",
+                    "Salvare",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question);
+                if (overwrite != DialogResult.Yes)
+                {
+                    return;
+                }
+
+                break;
+        }
+
         var (salt, hash) = KeywordProtector.HashKeyword(keyword);
-        _onConfirmed(SavedGame.SanitizeName(name), salt, hash);
+        _onConfirmed(cleanName, salt, hash);
     }
 
     private void CenterContent()

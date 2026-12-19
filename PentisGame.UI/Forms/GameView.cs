@@ -886,6 +886,7 @@ internal sealed class GameView : UserControl
 
             _nameEntryOverlay = new NameEntryView(
                 _host.Shell,
+                _saves,
                 onCancel: () => CancelNameEntry(finished),
                 onConfirmed: (name, salt, hash) =>
                 {

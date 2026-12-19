@@ -79,6 +79,57 @@ public class GameSaveRepositoryTests
     }
 
     [Fact]
+    public void CheckNameClaim_ProtectsExistingNameWithItsKeyword()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "PentisSaves_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var repo = new GameSaveRepository(dir);
+            var engine = new GameEngine(new Random(3));
+            engine.StartNewGame(1);
+
+            var ana = SavedGame.FromSnapshot("Ana", engine.CreateSnapshot(), isFinished: true);
+            var (salt, hash) = KeywordProtector.HashKeyword("1234");
+            ana.KeywordSaltHex = salt;
+            ana.KeywordHashHex = hash;
+            repo.Upsert(ana);
+
+            Assert.Equal(NameClaimResult.Available, repo.CheckNameClaim("Bob", "orice"));
+            Assert.Equal(NameClaimResult.Owned, repo.CheckNameClaim("Ana", "1234"));
+            Assert.Equal(NameClaimResult.Owned, repo.CheckNameClaim("  ana ", "1234"));
+            Assert.Equal(NameClaimResult.Taken, repo.CheckNameClaim("Ana", "abcd"));
+            Assert.Equal(NameClaimResult.Taken, repo.CheckNameClaim("ANA", ""));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CheckNameClaim_NameWithoutKeyword_IsTaken()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "PentisSaves_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var repo = new GameSaveRepository(dir);
+            var engine = new GameEngine(new Random(4));
+            engine.StartNewGame(1);
+            repo.Upsert(SavedGame.FromSnapshot("Dan", engine.CreateSnapshot(), isFinished: true));
+
+            Assert.Equal(NameClaimResult.Taken, repo.CheckNameClaim("Dan", "orice"));
+            Assert.NotNull(repo.FindByName("dan"));
+            Assert.Null(repo.FindByName("Necunoscut"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void RestoreSnapshot_RestoresScoreAndBoard()
     {
         var engine = new GameEngine(new Random(5), 10, 20);
