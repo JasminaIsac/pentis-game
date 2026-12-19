@@ -245,7 +245,8 @@ Ecranul de joc:
 +-------------------------------------------------+
 ```
 
-- Celula are implicit 30 × 30 px; puțul implicit are 300 × 600 px.
+- Fereastra pornește la aproximativ 3/4 din lățimea și 4/5 din înălțimea ecranului (minimum 560 × 520 px) și poate fi redimensionată.
+- Latura celulei se calculează din spațiul disponibil, astfel încât puțul să încapă întreg și celulele să rămână pătrate (v1.0 prevedea celule fixe de 30 px).
 - Fiecare dintre cele 12 piese are o culoare distinctă (tabelul din 7.1).
 - Tema este întunecată, cu grilă discretă; nuanța fundalului se schimbă cu nivelul.
 - Textele interfeței sunt în limba română, cu excepția meniului de pauză (*PAUSE*, *Resume*, *Settings*, *Exit*) și a etichetelor *NEXT*, *HOLD*, *GAME OVER*.
@@ -599,7 +600,7 @@ Toți membrii participă la revizuirea codului prin pull request-uri și la test
 |---|---|
 | Puț implicit | 10 × 20, plus 5 rânduri ascunse |
 | Puț maxim | 16 × 32 |
-| Dimensiune celulă | 30 px |
+| Dimensiune celulă | calculată după fereastră (constanta `CellSize` = 30 px a rămas din v1.0 și nu mai este folosită la desenare) |
 | Puncte la plasarea unei piese | 10 |
 | Bonus săgeți / bonus hard drop | +1 / +2 (o singură dată la fixare) |
 | Puncte pentru 1–5 linii | 100, 300, 500, 800, 1200 (× nivel) |

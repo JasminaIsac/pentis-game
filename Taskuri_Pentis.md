@@ -8,6 +8,52 @@ Fiecare task este un issue pentru GitHub. Descrie rezultatul funcțional și con
 
 ---
 
+## Starea taskurilor (20.12.2026)
+
+Taskurile de mai jos sunt păstrate în forma inițială, ca istoric al planificării. Tabelul arată ce s-a întâmplat cu fiecare. **Făcut** = realizat ca în descriere; **Modificat** = realizat altfel, comportamentul valabil este descris în `SRS_Pentis.md` v2.0 și `Pentis_specs.md` v2.0; **Nefăcut** = nerealizat; **În curs** = încă deschis.
+
+| Task | Prior. | Stare | Observație |
+|---|---|---|---|
+| 01 Soluția PentisGame pe .NET 10 | M | Făcut | |
+| 02 Repository și reguli de lucru | M | Făcut | |
+| 03 Valorile fixe ale jocului | M | Modificat | constante noi pentru scor pe plasare, praguri de nivel, puț configurabil |
+| 04 Ferestrele aplicației | M | Modificat | o singură fereastră cu ecrane care se înlocuiesc |
+| 05 Cele douăsprezece piese și culorile lor | M | Făcut | |
+| 06 Piesa mutabilă | M | Făcut | |
+| 07 Puțul și coliziunile | M | Făcut | dimensiune configurabilă până la 16 × 32 |
+| 08 Eliminarea liniilor | M | Modificat | gravitație pe piese după eliminare |
+| 09 Mutare și rotire valide | M | Făcut | |
+| 10 Wall kick | S | Făcut | |
+| 11 Generator 12-bag și poziția de apariție | M | Făcut | |
+| 12 Scor, nivel și viteză | M | Modificat | nivel pe scor; viteză exponențială 800 → 100 ms |
+| 13 Partida: cădere, fixare și stări | M | Făcut | plus salvarea și restaurarea stării |
+| 14 Soft drop și hard drop | M | Modificat | bonus unic +1 / +2 în loc de puncte pe celulă |
+| 15 Hold | S | Făcut | |
+| 16 Desenarea puțului și a pieselor | M | Modificat | latura celulei se adaptează la fereastră |
+| 17 Bucle de joc și taste | M | Făcut | plus F11 pentru ecran complet |
+| 18 Panoul de scor și piesa următoare | M | Făcut | o singură piesă următoare; plus punctele până la nivelul următor |
+| 19 Umbra piesei | S | Nefăcut | |
+| 20 Pauză, repornire și sfârșit de partidă | M | Modificat | meniu de pauză; Game Over cu taste Esc / R |
+| 21 Meniul principal | M | Modificat | buton *Continuă*; fără navigare cu săgeți |
+| 22 Animația liniilor eliminate | C | Făcut | 380 ms |
+| 23 Ecranul Despre | C | Făcut | |
+| 24 Modelele de scor și de setări | M | Modificat | `SavedGame` în loc de `HighScoreEntry`; setări noi |
+| 25 Salvarea clasamentului | M | Modificat | `clasament.txt`, cu salvarea partidelor pentru continuare |
+| 26 Numele jucătorului la scor mare | M | Modificat | nume și parolă la salvare; numele existente protejate cu parola lor |
+| 27 Ecranul de clasament | M | Modificat | partide terminate și salvate; ștergere cu parolă |
+| 28 Salvarea setărilor | S | Făcut | |
+| 29 Ecranul de setări | S | Modificat | audio cu volum, ecran complet, Demo, puț, umplere; fără ghost și temă |
+| 30 Taste configurabile | C | Nefăcut | |
+| 31 Teme de culoare | C | Nefăcut | doar tema întunecată, cu nuanță pe nivel |
+| 32 Sunet | C | Modificat | muzică cu volum; efecte la fixare, linii, nivel nou, Game Over |
+| 33 Teste automate pentru logică și salvare | M | Făcut | 151 de cazuri de test, toate trecute |
+| 34 Verificare manuală | M | În curs | scenariile T-01…T-16 din SRS v2.0 |
+| 35 Defecte rămase și limite de rulare | M | În curs | limitările sunt listate în SRS v2.0, secțiunea 9.5 |
+| 36 Revizuirea codului | M | În curs | |
+| 37 Documentație și predare | M | În curs | SRS, specificații și README actualizate la v2.0 |
+
+---
+
 ## Epic: Fundament
 
 ### TASK 01 [M] — Soluția PentisGame pe .NET 10
