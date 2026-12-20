@@ -55,8 +55,8 @@ internal sealed class AboutView : UserControl
         {
             Text =
                 "• Mută piesa cu ← →, rotește cu ↑ / X sau Z, coboară mai repede cu ↓.\n" +
-                "• Spațiu fixează imediat piesa (hard drop).\n" +
-                "• C păstrează piesa curentă în HOLD (o dată până se fixează alta).\n" +
+                "• Spațiu fixează imediat piesa.\n" +
+                "• C păstrează piesa curentă în REZERVĂ (o dată până se fixează alta).\n" +
                 "• O linie plină se elimină; 2–5 linii odată aduc bonus (5 linii = Pentis).\n" +
                 "• Scorul crește nivelul (1–10); viteza de cădere crește odată cu nivelul.\n" +
                 "• Plasarea unei piese dă 10 puncte; săgețile adaugă +1, Spațiul +2.\n" +

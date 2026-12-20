@@ -31,7 +31,7 @@ internal sealed class PauseMenuOverlay : UserControl
 
         _title = new Label
         {
-            Text = "PAUSE",
+            Text = "PAUZĂ",
             Bounds = new Rectangle(0, 24, 280, 40),
             TextAlign = ContentAlignment.MiddleCenter,
             Font = new Font("Segoe UI", 22F, FontStyle.Bold),
@@ -39,9 +39,9 @@ internal sealed class PauseMenuOverlay : UserControl
         };
         _card.Controls.Add(_title);
 
-        _resumeButton = CreateButton("Resume", 80, (_, _) => ResumeRequested?.Invoke());
-        _settingsButton = CreateButton("Settings", 136, (_, _) => SettingsRequested?.Invoke());
-        _exitButton = CreateButton("Exit", 192, (_, _) => ExitRequested?.Invoke());
+        _resumeButton = CreateButton("Continuă", 80, (_, _) => ResumeRequested?.Invoke());
+        _settingsButton = CreateButton("Setări", 136, (_, _) => SettingsRequested?.Invoke());
+        _exitButton = CreateButton("Ieșire", 192, (_, _) => ExitRequested?.Invoke());
         _card.Controls.Add(_resumeButton);
         _card.Controls.Add(_settingsButton);
         _card.Controls.Add(_exitButton);

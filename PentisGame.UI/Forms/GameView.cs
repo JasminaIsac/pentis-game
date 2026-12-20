@@ -589,7 +589,7 @@ internal sealed class GameView : UserControl
         g.DrawString("PENTIS", _titleFont, _textBrush, new RectangleF(x, y, width, 36), Centered());
         y += 36 + blockGap;
 
-        g.DrawString("NEXT", _labelFont, _textBrush, x, y);
+        g.DrawString("PIESA URMĂTOARE", _labelFont, _textBrush, x, y);
         y += 22;
         var nextBox = new Rectangle(x, y, width, previewSize);
         g.DrawRectangle(_panelBorderPen, nextBox);
@@ -600,7 +600,7 @@ internal sealed class GameView : UserControl
         }
 
         y += previewSize + blockGap;
-        g.DrawString("HOLD", _labelFont, _textBrush, x, y);
+        g.DrawString("REZERVĂ", _labelFont, _textBrush, x, y);
         y += 22;
         var holdBox = new Rectangle(x, y, width, previewSize);
         g.DrawRectangle(_panelBorderPen, holdBox);
@@ -617,7 +617,7 @@ internal sealed class GameView : UserControl
         g.DrawString(_displayLevel.ToString(), _valueFont, _textBrush, x, y);
 
         y += 28 + blockGap;
-        g.DrawString("URMĂTOR", _labelFont, _textBrush, x, y);
+        g.DrawString("PUNCTE RĂMASE", _labelFont, _textBrush, x, y);
         y += 22;
         g.DrawString(
             _displayLevel >= GameConstants.StartLevelMax ? "MAX" : _displayPointsToNext.ToString(),
@@ -658,7 +658,7 @@ internal sealed class GameView : UserControl
         if (_engine.State == GameState.GameOver)
         {
             g.FillRectangle(_overlayBrush, _boardArea);
-            DrawCenteredOverlay(g, "GAME OVER");
+            DrawCenteredOverlay(g, "JOC TERMINAT");
             var scoreText = $"Scor: {_displayScore}   Nivel: {_displayLevel}";
             var size = g.MeasureString(scoreText, _labelFont);
             g.DrawString(
@@ -999,9 +999,23 @@ internal sealed class GameView : UserControl
     private void DrawCenteredOverlay(Graphics g, string text)
     {
         var size = g.MeasureString(text, _overlayFont);
+        var maxWidth = _boardArea.Width * 0.92f;
+        if (size.Width <= maxWidth)
+        {
+            DrawOverlayText(g, text, _overlayFont, size);
+            return;
+        }
+
+        // Textul nu încape pe lățimea puțului: se micșorează fontul proporțional.
+        using var smaller = new Font(_overlayFont.FontFamily, _overlayFont.Size * maxWidth / size.Width, _overlayFont.Style);
+        DrawOverlayText(g, text, smaller, g.MeasureString(text, smaller));
+    }
+
+    private void DrawOverlayText(Graphics g, string text, Font font, SizeF size)
+    {
         g.DrawString(
             text,
-            _overlayFont,
+            font,
             _textBrush,
             _boardArea.Left + (_boardArea.Width - size.Width) / 2,
             _boardArea.Top + (_boardArea.Height - size.Height) / 2);

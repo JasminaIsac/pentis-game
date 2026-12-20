@@ -171,13 +171,13 @@ public sealed class DemoDirector
         new("↑ / X", DemoAction.RotateClockwise, 1200),
         new("Z  rotire inversă", DemoAction.RotateCounterClockwise, 1200),
 
-        new("↓  soft drop", DemoAction.None, 1100),
+        new("↓  coborâre rapidă", DemoAction.None, 1100),
         new("↓", DemoAction.SoftDrop, 400, Repeat: 4),
 
-        new("C  HOLD", DemoAction.None, 1100),
+        new("C  rezervă", DemoAction.None, 1100),
         new("C", DemoAction.Hold, 1400),
 
-        new("Spațiu  hard drop", DemoAction.None, 1200),
+        new("Spațiu  fixare imediată", DemoAction.None, 1200),
         new("", DemoAction.BringIntoView, 700),
         new("", DemoAction.SoftDrop, 300, Repeat: 3),
         new("Spațiu", DemoAction.HardDrop, 1600),

@@ -486,7 +486,7 @@ Dacă piesa adusă nu are poziție validă, `Hold()` nu schimbă nimic. La succe
 
 ## 9. Interfața
 
-Textele vizibile sunt în limba română, cu excepția meniului de pauză (*PAUSE*, *Resume*, *Settings*, *Exit*) și a etichetelor *NEXT*, *HOLD*, *GAME OVER*. Fontul este de cel puțin 12 pt (Segoe UI). Fundalul este închis.
+Toate textele vizibile sunt în limba română. Fontul este de cel puțin 12 pt (Segoe UI). Fundalul este închis.
 
 ### 9.1 Fereastra și meniul principal [M]
 
@@ -525,7 +525,7 @@ Ecranele sunt afișate prin `IAppHost`: `ShowMenu`, `ShowNewGame`, `ShowContinue
 
 Fiecare celulă este un pătrat colorat după id, prin `Theme`, cu un contur mai închis. Pensulele și creioanele sunt create o dată și eliberate în `Dispose`. Desenarea are loc doar în `OnPaint`, cu double buffering (`SetStyle` în constructorul `GameView`).
 
-`DrawPreview` desenează piesele din casetele NEXT și HOLD, centrate; piesa din HOLD este estompată cât timp `CanHold` este fals.
+`DrawPreview` desenează piesele din casetele PIESA URMĂTOARE și REZERVĂ, centrate; piesa din REZERVĂ este estompată cât timp `CanHold` este fals.
 
 Nuanța fundalului se schimbă după nivel (10 nuanțe din `Theme.GetAtmosphere`), iar la nivel nou rulează o tranziție de 700 ms cu un banner.
 
@@ -533,7 +533,7 @@ Nuanța fundalului se schimbă după nivel (10 nuanțe din `Theme.GetAtmosphere`
 
 ### 9.4 Panoul lateral [M]
 
-De sus în jos: titlul **PENTIS**; caseta **NEXT** cu următoarea piesă; caseta **HOLD**; **SCOR** pe 6 cifre (`000000`); **NIVEL**; **URMĂTOR** (punctele rămase până la nivelul următor, sau „MAX”); **LINII**; dimensiunea puțului (de exemplu `10×20`).
+De sus în jos: titlul **PENTIS**; caseta **PIESA URMĂTOARE**; caseta **REZERVĂ** (Hold); **SCOR** pe 6 cifre (`000000`); **NIVEL**; **PUNCTE RĂMASE** (punctele rămase până la nivelul următor, sau „MAX”); **LINII**; dimensiunea puțului (de exemplu `10×20`).
 
 Valorile se actualizează la evenimentele `ScoreChanged`, `LevelChanged` și `LinesCleared` și după comenzile de drop.
 
@@ -563,11 +563,11 @@ Tastele ajung la `GameView` prin `MainForm.ProcessCmdKey` și `MainForm.OnKeyUp`
 
 ### 9.6 Pauză, repornire, Game Over [M]
 
-- Pauză: `PauseMenuOverlay` acoperă ecranul cu butoanele *Resume*, *Settings*, *Exit*. P sau Esc reia jocul.
-- *Settings* din pauză deschide setările peste joc; la închidere se reaplică setările audio.
-- *Exit* din pauză întreabă dacă jucătorul vrea să salveze progresul (secțiunea 10.3).
+- Pauză: `PauseMenuOverlay` acoperă ecranul cu butoanele *Continuă*, *Setări*, *Ieșire* și titlul *PAUZĂ*. P sau Esc reia jocul.
+- *Setări* din pauză deschide setările peste joc; la închidere se reaplică setările audio.
+- *Ieșire* din pauză întreabă dacă jucătorul vrea să salveze progresul (secțiunea 10.3).
 - Repornire: `MessageBox` „Repornești partida curentă?”, apoi partidă nouă cu setările curente (și tutorialul Demo, dacă e activat).
-- Game Over: strat semitransparent peste puț, textul **GAME OVER**, scorul și nivelul și indicația „Esc — meniu · R — repornire”. Esc oferă salvarea rezultatului, apoi revine la meniu.
+- Game Over: strat semitransparent peste puț, textul **JOC TERMINAT**, scorul și nivelul și indicația „Esc — meniu · R — repornire”. Esc oferă salvarea rezultatului, apoi revine la meniu.
 - În pauză și după Game Over, comenzile de joc nu mișcă piesa.
 
 **Neimplementat:** pauza automată la pierderea focusului [C].
@@ -643,7 +643,7 @@ Fiecare nume are cel mult o înregistrare.
 
 ### 10.3 Salvarea, numele și parola [M]
 
-La părăsirea partidei (Esc după Game Over sau *Exit* din pauză), `GameView` întreabă:
+La părăsirea partidei (Esc după Game Over sau *Ieșire* din pauză), `GameView` întreabă:
 
 - pentru o partidă terminată: „Salvezi rezultatul în clasament?”;
 - pentru o partidă în curs: „Salvezi progresul? Vei putea continua mai târziu.”
@@ -772,7 +772,7 @@ Următoarele nu se implementează și nu blochează acceptarea:
 | FR-10 … FR-16 | `Board`, `Pentomino`, `PentominoCatalog`, `PieceFactory`, `GameEngine` |
 | FR-20 … FR-27 | `GameView.HandleCommandKey`, comenzile din `GameEngine` |
 | FR-30 … FR-38 | `Board.ClearRows`, `ScoreManager`, `GameEngine.LockCurrentPiece`, panoul lateral, `BoardRenderer`, `Theme` |
-| FR-40 … FR-42 | panoul NEXT și HOLD, `BoardRenderer.DrawPreview`; ghost neimplementat |
+| FR-40 … FR-42 | panourile PIESA URMĂTOARE și REZERVĂ, `BoardRenderer.DrawPreview`; ghost neimplementat |
 | FR-50 … FR-54 | `PauseMenuOverlay`, `GameView`, `MainForm.SetFullscreen` |
 | FR-60 … FR-68 | `GameSaveRepository`, `SavedGame`, `KeywordProtector`, `NameEntryView`, `ContinueView`, `HighScoresView` |
 | FR-70 … FR-73 | `GameSettings`, `SettingsRepository`, `SettingsView` |

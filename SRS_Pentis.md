@@ -173,8 +173,8 @@ Aplicație desktop autonomă, rulată local, fără server. Starea persistentă 
 
 | ID | Cerință | Prior. | Stare |
 |---|---|---|---|
-| FR-50 | Tasta P / Esc pune jocul pe pauză și deschide meniul de pauză (*Resume*, *Settings*, *Exit*); P / Esc reia jocul. | M | Modificat (meniu de pauză în loc de mesaj simplu) |
-| FR-51 | La Game Over se afișează textul „GAME OVER”, scorul final și nivelul; Esc duce la meniu (cu oferta de salvare), R repornește partida. | M | Modificat (taste în loc de butoane) |
+| FR-50 | Tasta P / Esc pune jocul pe pauză și deschide meniul de pauză (*Continuă*, *Setări*, *Ieșire*); P / Esc reia jocul. | M | Modificat (meniu de pauză în loc de mesaj simplu) |
+| FR-51 | La Game Over se afișează textul „JOC TERMINAT”, scorul final și nivelul; Esc duce la meniu (cu oferta de salvare), R repornește partida. | M | Modificat (taste în loc de butoane) |
 | FR-52 | Tasta R repornește jocul în orice moment, cu confirmare. | S | Implementat |
 | FR-53 | Jocul se pune automat pe pauză când fereastra pierde focusul. | C | Neimplementat |
 | FR-54 | F11 comută ecranul complet în orice moment; setarea „Ecran complet la start” pornește aplicația direct pe tot ecranul. | C | Nou |
@@ -187,7 +187,7 @@ Aplicație desktop autonomă, rulată local, fără server. Starea persistentă 
 | FR-61 | Numele jucătorului are cel mult 12 caractere; spațiile de la capete se elimină, iar caracterele `|` și de linie nouă sunt eliminate. Numele gol nu poate fi salvat. | M | Implementat |
 | FR-62 | Partidele se salvează în fișierul text `%AppData%\PentisGame\clasament.txt`, câte o linie pe partidă, cu câmpuri separate prin `|` (formatul din 7.2), și se încarcă la deschiderea ecranelor. | M | Modificat (v1.0: `highscores.json`) |
 | FR-63 | Ecranul *Clasament* afișează lista sortată descrescător după scor, apoi după nivel, apoi alfabetic; partidele terminate apar cu verde, cele neterminate cu gri. Lista goală afișează „Niciun scor încă”. | M | Modificat |
-| FR-64 | La părăsirea partidei (Esc după Game Over sau *Exit* din meniul de pauză) jocul întreabă dacă jucătorul vrea să salveze: *Da* / *Nu* / *Anulează*. Pentru o partidă terminată, *Nu* șterge înregistrarea existentă a jucătorului. | M | Nou |
+| FR-64 | La părăsirea partidei (Esc după Game Over sau *Ieșire* din meniul de pauză) jocul întreabă dacă jucătorul vrea să salveze: *Da* / *Nu* / *Anulează*. Pentru o partidă terminată, *Nu* șterge înregistrarea existentă a jucătorului. | M | Nou |
 | FR-65 | La prima salvare a unei partide, jucătorul introduce un nume și o parolă (cu confirmare). Parola nu este stocată în clar: se păstrează un salt aleator de 16 octeți și hash-ul SHA-256(salt + parolă). | M | Nou |
 | FR-66 | Un nume deja existent poate fi folosit doar cu parola salvării respective. Cu parola corectă, jocul cere confirmarea înlocuirii salvării vechi; cu parolă greșită, salvarea este refuzată cu mesajul că numele este deja folosit. | M | Nou |
 | FR-67 | Opțiunea *Continuă* listează partidele neterminate, de la cea mai recentă. Continuarea cere parola salvării (dacă salvarea are parolă), iar partida se reia exact din starea salvată (puț, piesa curentă, Hold, sacul de piese, scor). | M | Nou |
@@ -234,11 +234,11 @@ Ecranul de joc:
 +-------------------------------------------------+
 |  +-----------------+   +---------------------+  |
 |  |                 |   | PENTIS              |  |
-|  |                 |   | NEXT  [piesa urm.]  |  |
-|  |     PUȚUL       |   | HOLD  [piesa ret.]  |  |
+|  |                 |   | PIESA URMĂTOARE     |  |
+|  |     PUȚUL       |   | REZERVĂ (hold)      |  |
 |  |  10x20 ... 16x32|   | SCOR      000000    |  |
 |  |                 |   | NIVEL     1         |  |
-|  |                 |   | URMĂTOR   600       |  |
+|  |                 |   | PUNCTE RĂMASE 600   |  |
 |  |                 |   | LINII     0         |  |
 |  +-----------------+   | 10×20               |  |
 |                        +---------------------+  |
@@ -249,7 +249,7 @@ Ecranul de joc:
 - Latura celulei se calculează din spațiul disponibil, astfel încât puțul să încapă întreg și celulele să rămână pătrate (v1.0 prevedea celule fixe de 30 px).
 - Fiecare dintre cele 12 piese are o culoare distinctă (tabelul din 7.1).
 - Tema este întunecată, cu grilă discretă; nuanța fundalului se schimbă cu nivelul.
-- Textele interfeței sunt în limba română, cu excepția meniului de pauză (*PAUSE*, *Resume*, *Settings*, *Exit*) și a etichetelor *NEXT*, *HOLD*, *GAME OVER*.
+- Toate textele interfeței sunt în limba română (inclusiv meniul de pauză: *PAUZĂ*, *Continuă*, *Setări*, *Ieșire*, și etichetele *PIESA URMĂTOARE*, *REZERVĂ*, *JOC TERMINAT*).
 
 ### 4.2 Interfețe hardware
 Tastatură (obligatoriu). Mouse pentru meniuri. Ieșire audio (opțional).
@@ -297,7 +297,7 @@ Nu există comunicare în rețea.
 | **5.3 Utilizabilitate** | | |
 | NFR-07 | Un utilizator nou înțelege comenzile în cel mult 1 minut, din tutorialul Demo sau din ecranul *Despre*. | Implementat |
 | NFR-08 | Interfața este lizibilă: contrast suficient, font de cel puțin 12 pt. | Implementat |
-| NFR-09 | Textele interfeței sunt în limba română. | Parțial (vezi 4.1) |
+| NFR-09 | Textele interfeței sunt în limba română. | Implementat |
 | **5.4 Mentenabilitate** | | |
 | NFR-10 | Codul respectă convențiile C# (PascalCase pentru tipuri și membri publici, camelCase pentru variabile locale), impuse prin `.editorconfig`. | Implementat |
 | NFR-11 | Logica jocului nu depinde de clase Windows Forms și este testabilă izolat. | Implementat |
@@ -396,8 +396,8 @@ PentisGame.slnx
 ```
 [Meniu] --Joc nou--> [Demo]* --Enter/Spațiu--> [Joc activ]
 [Meniu] --Continuă + parolă--> [Joc activ]
-[Joc activ] --P/Esc--> [Pauză] --P/Esc/Resume--> [Joc activ]
-[Pauză] --Exit--> [Oferta de salvare] --> [Meniu]
+[Joc activ] --P/Esc--> [Pauză] --P/Esc/Continuă--> [Joc activ]
+[Pauză] --Ieșire--> [Oferta de salvare] --> [Meniu]
 [Joc activ] --piesă imposibil de plasat--> [Game Over]
 [Game Over] --R--> [Joc activ]
 [Game Over] --Esc--> [Oferta de salvare] --> [Meniu]
@@ -514,14 +514,14 @@ Testele de persistență folosesc un director temporar, nu `%AppData%`.
 | T-03 | Completarea unei linii la nivelul 1 | Linia dispare; scorul crește cu 100, plus punctele de plasare (FR-37) |
 | T-04 | Completarea a 4 linii odată | Scorul crește cu 800 × nivel, plus punctele de plasare |
 | T-05 | P în timpul jocului, apoi P din nou | Apare meniul de pauză; jocul se reia din aceeași poziție |
-| T-06 | Umplerea puțului | Apare „GAME OVER” cu scorul final și nivelul |
+| T-06 | Umplerea puțului | Apare „JOC TERMINAT” cu scorul final și nivelul |
 | T-07 | Esc după Game Over, *Da* la salvare, nume și parolă | Partida apare în clasament ca terminată |
 | T-08 | Ștergerea `clasament.txt`, pornire din nou | Aplicația pornește fără eroare, clasamentul este gol |
 | T-09 | Hard drop | Piesa aterizează și se fixează instant; +10 +2 puncte |
 | T-10 | Hold de două ori consecutiv | A doua comandă este ignorată |
 | T-11 | Salvare cu un nume existent și parolă greșită | Salvarea este refuzată: „Numele este deja folosit” |
 | T-12 | Salvare cu un nume existent și parola corectă | Se cere confirmarea înlocuirii; după *Da*, salvarea veche este înlocuită |
-| T-13 | Exit din pauză, salvare, apoi *Continuă* cu parola | Partida se reia exact din starea salvată |
+| T-13 | Ieșire din pauză, salvare, apoi *Continuă* cu parola | Partida se reia exact din starea salvată |
 | T-14 | *Continuă* cu parolă greșită | Mesajul „Parolă greșită”; partida nu se deschide |
 | T-15 | Umplere 50% în setări, apoi Joc nou | Jumătatea de jos a puțului este ocupată, fără linii complete |
 | T-16 | F11 în timpul jocului | Fereastra trece pe ecran complet și înapoi; jocul continuă corect |
