@@ -36,7 +36,10 @@ internal sealed class AboutView : UserControl
                 "Pentis este un joc de tip puzzle în care piese din câte 5 pătrate (pentomino) " +
                 "cad pe o tablă. Scopul este să le așezi astfel încât să completezi linii orizontale. " +
                 "Liniile complete dispar și îți aduc puncte.",
-            Bounds = new Rectangle(28, 64, 484, 72),
+            Location = new Point(28, 64),
+            AutoSize = true,
+            MaximumSize = new Size(484, 0),
+            UseCompatibleTextRendering = true,
             ForeColor = Color.FromArgb(220, 220, 228),
             Font = new Font(Font.FontFamily, 11F),
         };
@@ -45,7 +48,10 @@ internal sealed class AboutView : UserControl
         var rulesTitle = new Label
         {
             Text = "Reguli de joc",
-            Bounds = new Rectangle(28, 148, 484, 28),
+            Location = new Point(28, 148),
+            AutoSize = true,
+            MaximumSize = new Size(484, 0),
+            UseCompatibleTextRendering = true,
             Font = new Font(Font.FontFamily, 13F, FontStyle.Bold),
             ForeColor = Color.White,
         };
@@ -62,11 +68,21 @@ internal sealed class AboutView : UserControl
                 "• Plasarea unei piese dă 10 puncte; săgețile adaugă +1, Spațiul +2.\n" +
                 "• Partida se termină când o piesă nouă nu mai are loc pe tablă.\n\n" +
                 "P / Esc — pauză · F11 — ecran complet · R — repornire",
-            Bounds = new Rectangle(28, 184, 484, 320),
+            Location = new Point(28, 184),
+            AutoSize = true,
+            MaximumSize = new Size(484, 0),
+            UseCompatibleTextRendering = true,
             ForeColor = Color.FromArgb(220, 220, 228),
             Font = new Font(Font.FontFamily, 11F),
         };
         _card.Controls.Add(rules);
+
+        // Etichetele își calculează singure înălțimea (AutoSize), iar elementele se așază unul sub altul,
+        // astfel încât textul să nu fie tăiat la nicio scalare a ecranului.
+        intro.Top = title.Bottom + 8;
+        rulesTitle.Top = intro.Bottom + 16;
+        rules.Top = rulesTitle.Bottom + 8;
+        _card.Height = rules.Bottom + 24;
 
         _back = CreateBackButton((_, _) => host.ShowMenu());
         Controls.Add(_back);
