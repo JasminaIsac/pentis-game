@@ -72,7 +72,36 @@ public sealed class GameSaveRepository
             .ToArray();
 
     /// <summary>
+    /// Caută salvarea cu numele dat (fără a ține cont de majuscule).
+    /// </summary>
+    public SavedGame? FindByName(string name)
+    {
+        var cleaned = SavedGame.SanitizeName(name);
+        return LoadAll().FirstOrDefault(
+            g => string.Equals(g.Name, cleaned, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Verifică dacă <paramref name="name"/> poate fi folosit cu <paramref name="keyword"/>.
+    /// Un nume existent poate fi refolosit doar cu parola salvării respective.
+    /// </summary>
+    public NameClaimResult CheckNameClaim(string name, string keyword)
+    {
+        var existing = FindByName(name);
+        if (existing is null)
+        {
+            return NameClaimResult.Available;
+        }
+
+        return existing.HasKeyword &&
+               KeywordProtector.Verify(keyword, existing.KeywordSaltHex, existing.KeywordHashHex)
+            ? NameClaimResult.Owned
+            : NameClaimResult.Taken;
+    }
+
+    /// <summary>
     /// Salvează sau înlocuiește partida aceluiași jucător (același nume).
+    /// Apelantul verifică dreptul asupra numelui cu <see cref="CheckNameClaim"/>.
     /// </summary>
     public void Upsert(SavedGame game)
     {

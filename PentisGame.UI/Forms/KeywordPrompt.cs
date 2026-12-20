@@ -66,7 +66,7 @@ internal static class KeywordPrompt
         {
             Text = "OK",
             DialogResult = DialogResult.None,
-            Bounds = new Rectangle(200, okTop, 88, 32),
+            Bounds = new Rectangle(176, okTop, 96, 32),
             FlatStyle = FlatStyle.Flat,
             BackColor = Color.FromArgb(48, 48, 56),
             ForeColor = Color.White,
@@ -76,7 +76,7 @@ internal static class KeywordPrompt
         {
             Text = "Anulează",
             DialogResult = DialogResult.Cancel,
-            Bounds = new Rectangle(296, okTop, 88, 32),
+            Bounds = new Rectangle(280, okTop, 104, 32),
             FlatStyle = FlatStyle.Flat,
             BackColor = Color.FromArgb(48, 48, 56),
             ForeColor = Color.White,

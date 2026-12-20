@@ -88,7 +88,7 @@ internal sealed class HighScoresView : UserControl
         {
             var g = _games[i];
             var status = g.IsFinished ? "terminat" : "salvat";
-            _list.Items.Add($"{i + 1,2}.  {g.Name,-12}  {g.Score,6}  Lv {g.Level,2}  ({status})");
+            _list.Items.Add($"{i + 1,2}.  {g.Name,-12}  {g.Score,6}  Niv. {g.Level,2}  ({status})");
         }
 
         _list.SelectedIndex = 0;
