@@ -22,6 +22,15 @@ public sealed class GameEngine
     private double _lineClearRemainingMs;
     private bool _arrowUsedThisPiece;
     private bool _hardDropThisLock;
+    private bool _autoHelpActive;
+    private double _autoHelpRemainingMs;
+    private double _autoHelpPlaceTimer;
+    private bool _lineClearFromAutoHelp;
+    private Pentomino? _suspendedPiece;
+    private bool _suspendedCanHold;
+    private int _autoHelpUsesRemaining = GameConstants.AutoHelpMaxUses;
+    private IReadOnlyList<(int X, int Y)>? _autoHelpFallingCells;
+    private double _autoHelpFallRemainingMs;
 
     /// <summary>
     /// Creează motorul. Testele pot injecta un <see cref="Random"/> cu seed fix.
@@ -55,6 +64,31 @@ public sealed class GameEngine
 
     /// <summary>True cât timp Hold este permis pentru piesa curentă.</summary>
     public bool CanHold { get; private set; } = true;
+
+    /// <summary>True cât timp rulează modul Ajutor (Auto).</summary>
+    public bool IsAutoHelpActive => _autoHelpActive;
+
+    /// <summary>Activări Ajutor rămase în partida curentă.</summary>
+    public int AutoHelpUsesRemaining => _autoHelpUsesRemaining;
+
+    /// <summary>Milisecunde rămase din sesiunea Ajutor curentă (0 dacă inactiv).</summary>
+    public double AutoHelpRemainingMs => _autoHelpActive ? Math.Max(0, _autoHelpRemainingMs) : 0;
+
+    /// <summary>True cât timp o formă Ajutor cade vizibil pe goluri.</summary>
+    public bool IsAutoHelpFalling => _autoHelpFallingCells is { Count: > 0 };
+
+    /// <summary>Celulele-țintă ale formei Ajutor în cădere (coordonate absolute pe tablă).</summary>
+    public IReadOnlyList<(int X, int Y)> AutoHelpFallingCells =>
+        _autoHelpFallingCells ?? Array.Empty<(int X, int Y)>();
+
+    /// <summary>Progresul căderii Ajutor: 0 = deasupra, 1 = pe țintă.</summary>
+    public float AutoHelpFallProgress =>
+        IsAutoHelpFalling
+            ? (float)Math.Clamp(
+                1.0 - (_autoHelpFallRemainingMs / GameConstants.AutoHelpFallMs),
+                0,
+                1)
+            : 0f;
 
     /// <summary>True cât timp rulează animația de eliminare a liniilor.</summary>
     public bool IsClearingLines => _clearingRows.Count > 0;
@@ -116,6 +150,8 @@ public sealed class GameEngine
         CanHold = true;
         _gravityAccumulator = 0;
         ClearLineClearState();
+        ResetAutoHelpSession();
+        _autoHelpUsesRemaining = GameConstants.AutoHelpMaxUses;
         StartingBoardSeeder.Seed(Board, boardFillPercent, _random);
         SetState(GameState.Playing);
         SpawnNextPiece();
@@ -129,6 +165,11 @@ public sealed class GameEngine
         if (IsClearingLines)
         {
             CompleteLineClear();
+        }
+
+        if (_autoHelpActive)
+        {
+            EndAutoHelp(restorePiece: true);
         }
 
         // Asigură că sacul are tipuri pe care să le salvăm.
@@ -151,6 +192,7 @@ public sealed class GameEngine
             CanHold = CanHold,
             Bag = _factory.SnapshotQueue(),
             IsGameOver = State == GameState.GameOver,
+            AutoHelpUsesRemaining = _autoHelpUsesRemaining,
         };
     }
 
@@ -172,6 +214,11 @@ public sealed class GameEngine
         _gravityAccumulator = 0;
         ResetPieceInputFlags();
         ClearLineClearState();
+        ResetAutoHelpSession();
+        _autoHelpUsesRemaining = Math.Clamp(
+            snapshot.AutoHelpUsesRemaining,
+            0,
+            GameConstants.AutoHelpMaxUses);
 
         if (snapshot.CurrentType is { } type)
         {
@@ -191,7 +238,38 @@ public sealed class GameEngine
         SetState(snapshot.IsGameOver ? GameState.GameOver : GameState.Playing);
     }
 
-    /// <summary>Pune partida pe pauză.</summary>
+    /// <summary>
+    /// Pornește modul Ajutor dacă mai există activări și jocul rulează.
+    /// </summary>
+    public bool TryActivateAutoHelp()
+    {
+        if (State != GameState.Playing ||
+            _autoHelpActive ||
+            _autoHelpUsesRemaining <= 0)
+        {
+            return false;
+        }
+
+        if (IsClearingLines)
+        {
+            CompleteLineClear();
+        }
+
+        _autoHelpUsesRemaining--;
+        _autoHelpActive = true;
+        _autoHelpRemainingMs = GameConstants.AutoHelpDurationMs;
+        // Prima formă pornește imediat, ca să se vadă căderea.
+        _autoHelpPlaceTimer = GameConstants.AutoHelpPlaceIntervalMs;
+        _suspendedPiece = _currentPiece;
+        _suspendedCanHold = CanHold;
+        _currentPiece = null;
+        _gravityAccumulator = 0;
+        ResetPieceInputFlags();
+        StateChanged?.Invoke();
+        return true;
+    }
+
+    /// <summary>Pune partida pe pauză (inclusiv în timpul Ajutor — timerul se oprește).</summary>
     public void Pause()
     {
         if (State == GameState.Playing)
@@ -223,12 +301,18 @@ public sealed class GameEngine
     }
 
     /// <summary>
-    /// Avansul timpului: animația de clear, apoi gravitația (doar Playing).
+    /// Avansul timpului: Ajutor, animația de clear, apoi gravitația (doar Playing).
     /// </summary>
     public void Update(double elapsedMs)
     {
         if (State != GameState.Playing)
         {
+            return;
+        }
+
+        if (_autoHelpActive)
+        {
+            UpdateAutoHelp(elapsedMs);
             return;
         }
 
@@ -405,7 +489,8 @@ public sealed class GameEngine
         }
     }
 
-    private bool IsPlaying => State == GameState.Playing && _currentPiece is not null;
+    private bool IsPlaying =>
+        State == GameState.Playing && !_autoHelpActive && _currentPiece is not null;
 
     private bool TryMove(int dx, int dy)
     {
@@ -531,6 +616,7 @@ public sealed class GameEngine
     private void CompleteLineClear()
     {
         var rows = _clearingRows;
+        var fromAuto = _lineClearFromAutoHelp;
         ClearLineClearState();
         if (rows.Count == 0)
         {
@@ -539,8 +625,22 @@ public sealed class GameEngine
 
         Board.ClearRows(rows);
         var scoredLines = Math.Min(rows.Count, 5);
-        Score.AddLineClear(scoredLines);
+        if (fromAuto)
+        {
+            Score.SubtractLineClear(scoredLines);
+        }
+        else
+        {
+            Score.AddLineClear(scoredLines);
+        }
+
         LinesCleared?.Invoke(scoredLines);
+
+        if (_autoHelpActive)
+        {
+            return;
+        }
+
         CanHold = true;
         SpawnNextPiece();
     }
@@ -549,6 +649,153 @@ public sealed class GameEngine
     {
         _clearingRows = Array.Empty<int>();
         _lineClearRemainingMs = 0;
+        _lineClearFromAutoHelp = false;
+    }
+
+    private void UpdateAutoHelp(double elapsedMs)
+    {
+        if (IsClearingLines)
+        {
+            _lineClearRemainingMs -= elapsedMs;
+            if (_lineClearRemainingMs <= 0)
+            {
+                CompleteLineClear();
+            }
+
+            if (_autoHelpRemainingMs > 0)
+            {
+                _autoHelpRemainingMs -= elapsedMs;
+            }
+
+            return;
+        }
+
+        if (IsAutoHelpFalling)
+        {
+            _autoHelpFallRemainingMs -= elapsedMs;
+            if (_autoHelpRemainingMs > 0)
+            {
+                _autoHelpRemainingMs -= elapsedMs;
+            }
+
+            if (_autoHelpFallRemainingMs <= 0)
+            {
+                FinishAutoHelpFall();
+            }
+
+            return;
+        }
+
+        _autoHelpRemainingMs -= elapsedMs;
+        _autoHelpPlaceTimer += elapsedMs;
+
+        while (_autoHelpPlaceTimer >= GameConstants.AutoHelpPlaceIntervalMs &&
+               _autoHelpRemainingMs > 0 &&
+               !IsClearingLines &&
+               !IsAutoHelpFalling)
+        {
+            _autoHelpPlaceTimer -= GameConstants.AutoHelpPlaceIntervalMs;
+            BeginAutoHelpFall();
+        }
+
+        if (_autoHelpRemainingMs <= 0 && !IsClearingLines && !IsAutoHelpFalling)
+        {
+            EndAutoHelp(restorePiece: true);
+        }
+    }
+
+    private void BeginAutoHelpFall()
+    {
+        if (!AutoHelpFiller.TryFindFillCells(
+                Board,
+                GameConstants.AutoHelpMaxCellsPerPiece,
+                out var cells))
+        {
+            return;
+        }
+
+        _autoHelpFallingCells = cells;
+        _autoHelpFallRemainingMs = GameConstants.AutoHelpFallMs;
+        PieceLocking?.Invoke();
+    }
+
+    private void FinishAutoHelpFall()
+    {
+        var cells = _autoHelpFallingCells;
+        _autoHelpFallingCells = null;
+        _autoHelpFallRemainingMs = 0;
+        if (cells is null || cells.Count == 0)
+        {
+            return;
+        }
+
+        Board.LockCells(cells, GameConstants.AutoHelpColorId);
+        PieceLocked?.Invoke();
+
+        var fullRows = Board.FindFullRows();
+        if (fullRows.Count > 0)
+        {
+            _clearingRows = fullRows;
+            _lineClearRemainingMs = GameConstants.LineClearFlashMs;
+            _lineClearFromAutoHelp = true;
+        }
+    }
+
+    private void EndAutoHelp(bool restorePiece)
+    {
+        if (!_autoHelpActive)
+        {
+            return;
+        }
+
+        if (IsAutoHelpFalling)
+        {
+            FinishAutoHelpFall();
+            if (IsClearingLines)
+            {
+                CompleteLineClear();
+            }
+        }
+
+        _autoHelpActive = false;
+        _autoHelpRemainingMs = 0;
+        _autoHelpPlaceTimer = 0;
+        _autoHelpFallingCells = null;
+        _autoHelpFallRemainingMs = 0;
+
+        if (!restorePiece)
+        {
+            _suspendedPiece = null;
+            return;
+        }
+
+        if (_suspendedPiece is { } suspended && Board.IsValidPosition(suspended))
+        {
+            _currentPiece = suspended;
+            CanHold = _suspendedCanHold;
+            _suspendedPiece = null;
+            _gravityAccumulator = 0;
+            ResetPieceInputFlags();
+            StateChanged?.Invoke();
+            return;
+        }
+
+        _suspendedPiece = null;
+        CanHold = true;
+        SpawnNextPiece();
+        StateChanged?.Invoke();
+    }
+
+    private void ResetAutoHelpSession()
+    {
+        _autoHelpActive = false;
+        _autoHelpRemainingMs = 0;
+        _autoHelpPlaceTimer = 0;
+        _lineClearFromAutoHelp = false;
+        _autoHelpFallingCells = null;
+        _autoHelpFallRemainingMs = 0;
+        _suspendedPiece = null;
+        _suspendedCanHold = true;
     }
 
     private void SpawnNextPiece()

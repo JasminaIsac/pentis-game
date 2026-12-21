@@ -67,7 +67,7 @@ internal sealed class AboutView : UserControl
                 "• Scorul crește nivelul (1–10); viteza de cădere crește odată cu nivelul.\n" +
                 "• Plasarea unei piese dă 10 puncte; săgețile adaugă +1, Spațiul +2.\n" +
                 "• Partida se termină când o piesă nouă nu mai are loc pe tablă.\n\n" +
-                "P / Esc — pauză · F11 — ecran complet · R — repornire",
+                "P / Esc — pauză · H — Ajutor (max 2 / partidă) · M — mute audio · F11 — ecran complet · R — repornire",
             Location = new Point(28, 184),
             AutoSize = true,
             MaximumSize = new Size(484, 0),

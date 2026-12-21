@@ -27,10 +27,17 @@ public sealed class BoardRenderer : IDisposable
 
         for (var id = 1; id <= 12; id++)
         {
-            var color = theme.GetPieceColor(id);
-            _pieceBrushes[id] = new SolidBrush(color);
-            _dimmedBrushes[id] = new SolidBrush(Color.FromArgb(110, color.R, color.G, color.B));
+            AddPieceBrush(theme, id);
         }
+
+        AddPieceBrush(theme, GameConstants.AutoHelpColorId);
+    }
+
+    private void AddPieceBrush(Theme theme, int id)
+    {
+        var color = theme.GetPieceColor(id);
+        _pieceBrushes[id] = new SolidBrush(color);
+        _dimmedBrushes[id] = new SolidBrush(Color.FromArgb(110, color.R, color.G, color.B));
     }
 
     /// <summary>Actualizează culorile de atmosferă (fundal / grilă) fără alocare nouă.</summary>
@@ -96,7 +103,15 @@ public sealed class BoardRenderer : IDisposable
             }
         }
 
-        if (engine.CurrentPiece is { } piece && engine.State != GameState.Menu && !engine.IsClearingLines)
+        if (engine.IsAutoHelpFalling)
+        {
+            DrawAutoHelpFalling(g, engine, area, cellW, cellH);
+        }
+
+        if (engine.CurrentPiece is { } piece &&
+            engine.State != GameState.Menu &&
+            !engine.IsClearingLines &&
+            !engine.IsAutoHelpFalling)
         {
             var colorId = PentominoCatalog.GetColorId(piece.Type);
             foreach (var (x, y) in piece.GetCells())
@@ -109,6 +124,98 @@ public sealed class BoardRenderer : IDisposable
                 DrawCell(g, area, x, y - GameConstants.HiddenRows, colorId, cellW, cellH);
             }
         }
+    }
+
+    private void DrawAutoHelpFalling(
+        Graphics g,
+        GameEngine engine,
+        Rectangle area,
+        float cellW,
+        float cellH)
+    {
+        var cells = engine.AutoHelpFallingCells;
+        if (cells.Count == 0)
+        {
+            return;
+        }
+
+        var targetY = cells.Max(c => c.Y);
+        var startY = Math.Max(GameConstants.HiddenRows - 1, targetY - 10);
+        var t = EaseIn(engine.AutoHelpFallProgress);
+        var currentY = startY + (targetY - startY) * t;
+        var offsetRows = currentY - targetY;
+
+        // Umbra pe poziția finală, ca să se vadă unde aterizează.
+        foreach (var (x, y) in cells)
+        {
+            if (y < GameConstants.HiddenRows)
+            {
+                continue;
+            }
+
+            DrawGhostCell(g, area, x, y - GameConstants.HiddenRows, cellW, cellH);
+        }
+
+        foreach (var (x, y) in cells)
+        {
+            var drawY = y + offsetRows;
+            if (drawY + 1 < GameConstants.HiddenRows)
+            {
+                continue;
+            }
+
+            DrawFallingCell(
+                g,
+                area,
+                x,
+                drawY - GameConstants.HiddenRows,
+                GameConstants.AutoHelpColorId,
+                cellW,
+                cellH);
+        }
+    }
+
+    private void DrawGhostCell(Graphics g, Rectangle area, int col, int visibleRow, float cellW, float cellH)
+    {
+        if (!_pieceBrushes.TryGetValue(GameConstants.AutoHelpColorId, out var brush))
+        {
+            return;
+        }
+
+        var rect = new Rectangle(
+            area.Left + (int)(col * cellW),
+            area.Top + (int)(visibleRow * cellH),
+            Math.Max(1, (int)cellW),
+            Math.Max(1, (int)cellH));
+
+        using var ghost = new SolidBrush(Color.FromArgb(55, brush.Color.R, brush.Color.G, brush.Color.B));
+        using var border = new Pen(Color.FromArgb(90, brush.Color.R, brush.Color.G, brush.Color.B));
+        g.FillRectangle(ghost, rect);
+        g.DrawRectangle(border, rect);
+    }
+
+    private void DrawFallingCell(
+        Graphics g,
+        Rectangle area,
+        int col,
+        float visibleRow,
+        int colorId,
+        float cellW,
+        float cellH)
+    {
+        if (!_pieceBrushes.TryGetValue(colorId, out var brush))
+        {
+            return;
+        }
+
+        var rect = new Rectangle(
+            area.Left + (int)(col * cellW),
+            area.Top + (int)(visibleRow * cellH),
+            Math.Max(1, (int)cellW),
+            Math.Max(1, (int)cellH));
+
+        g.FillRectangle(brush, rect);
+        g.DrawRectangle(_cellBorderPen, rect);
     }
 
     /// <summary>

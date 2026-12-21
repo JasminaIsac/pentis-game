@@ -35,4 +35,7 @@ public sealed class GameSnapshot
     public IReadOnlyList<PentominoType> Bag { get; init; } = [];
 
     public bool IsGameOver { get; init; }
+
+    /// <summary>Activări Ajutor rămase (0–2). Lipsă la salvări vechi = 2.</summary>
+    public int AutoHelpUsesRemaining { get; init; } = GameConstants.AutoHelpMaxUses;
 }

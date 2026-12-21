@@ -40,6 +40,7 @@ public class GameSaveRepositoryTests
             Assert.True(continuable[0].HasKeyword);
             Assert.DoesNotContain("cheie", continuable[0].KeywordHashHex, StringComparison.OrdinalIgnoreCase);
             Assert.True(KeywordProtector.Verify("cheie", continuable[0].KeywordSaltHex, continuable[0].KeywordHashHex));
+            Assert.Equal(GameConstants.AutoHelpMaxUses, continuable[0].AutoHelpUsesRemaining);
 
             var board = repo.LoadLeaderboard();
             Assert.Contains(board, g => g.Name == "Bob" && g.IsFinished);
@@ -145,5 +146,39 @@ public class GameSaveRepositoryTests
         Assert.Equal(snapshot.Cells, resumed.Board.ExportCells());
         Assert.Equal(GameState.Playing, resumed.State);
         Assert.NotNull(resumed.CurrentPiece);
+    }
+
+    [Fact]
+    public void UpsertAndLoad_PreservesAutoHelpUsesRemaining()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "PentisSaves_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var repo = new GameSaveRepository(dir);
+            var engine = new GameEngine(new Random(8));
+            engine.StartNewGame(1);
+            Assert.True(engine.TryActivateAutoHelp());
+            engine.Update(GameConstants.AutoHelpDurationMs + 50);
+
+            var saved = SavedGame.FromSnapshot("Eva", engine.CreateSnapshot(), isFinished: false);
+            Assert.Equal(1, saved.AutoHelpUsesRemaining);
+            repo.Upsert(saved);
+
+            var loaded = repo.FindByName("Eva");
+            Assert.NotNull(loaded);
+            Assert.Equal(1, loaded!.AutoHelpUsesRemaining);
+
+            var resumed = new GameEngine(new Random(9), loaded.BoardWidth, loaded.BoardHeight);
+            resumed.RestoreSnapshot(loaded.ToSnapshot());
+            Assert.Equal(1, resumed.AutoHelpUsesRemaining);
+            Assert.True(resumed.TryActivateAutoHelp());
+            Assert.Equal(0, resumed.AutoHelpUsesRemaining);
+            Assert.False(resumed.TryActivateAutoHelp());
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 }

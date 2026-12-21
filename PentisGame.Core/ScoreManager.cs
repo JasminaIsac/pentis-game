@@ -147,6 +147,21 @@ public sealed class ScoreManager
     }
 
     /// <summary>
+    /// În modul Ajutor: scade aceleași puncte pe care le-ar fi adus liniile (−1× tabel × nivel).
+    /// Scorul nu coboară sub 0; liniile eliminate tot se numără.
+    /// </summary>
+    public void SubtractLineClear(int lines)
+    {
+        if (lines is < 1 or > 5)
+        {
+            throw new ArgumentOutOfRangeException(nameof(lines), lines, "Numărul de linii trebuie să fie între 1 și 5.");
+        }
+
+        TotalLines += lines;
+        AddScore(-(GameConstants.LineClearScores[lines] * Level));
+    }
+
+    /// <summary>
     /// Interval de cădere exponential cu nivelul:
     /// viteza crește de ~<see cref="GameConstants.DropIntervalGrowth"/> ori la fiecare nivel,
     /// de la <see cref="GameConstants.InitialDropIntervalMs"/> la <see cref="GameConstants.MinDropIntervalMs"/>.
@@ -177,7 +192,7 @@ public sealed class ScoreManager
         }
 
         var previousLevel = Level;
-        Score += points;
+        Score = Math.Max(0, Score + points);
         ApplyLevelFromScore();
         DropIntervalMs = ComputeDropInterval(Level);
         ScoreChanged?.Invoke();

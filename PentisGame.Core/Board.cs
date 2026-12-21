@@ -76,6 +76,24 @@ public sealed class Board
         }
     }
 
+    /// <summary>
+    /// Scrie o formă arbitrară (ex. Ajutor) în celule libere. Nu validează din nou.
+    /// </summary>
+    public void LockCells(IReadOnlyList<(int X, int Y)> cells, int colorId)
+    {
+        if (cells.Count == 0)
+        {
+            return;
+        }
+
+        var pieceId = _nextPieceId++;
+        foreach (var (x, y) in cells)
+        {
+            _cells[y, x] = colorId;
+            _pieceIds[y, x] = pieceId;
+        }
+    }
+
     /// <summary>Valoarea din grilă, pentru desenare și teste.</summary>
     public int GetCell(int x, int y) => _cells[y, x];
 

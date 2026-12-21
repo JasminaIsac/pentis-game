@@ -40,6 +40,9 @@ public sealed class SavedGame
 
     public List<PentominoType> Bag { get; set; } = [];
 
+    /// <summary>Activări Ajutor rămase; salvările vechi fără câmp = 2.</summary>
+    public int AutoHelpUsesRemaining { get; set; } = GameConstants.AutoHelpMaxUses;
+
     public DateTimeOffset SavedAt { get; set; } = DateTimeOffset.UtcNow;
 
     /// <summary>Salt hex pentru parolă (gol dacă lipsește).</summary>
@@ -71,6 +74,7 @@ public sealed class SavedGame
         CanHold = CanHold,
         Bag = Bag,
         IsGameOver = IsFinished,
+        AutoHelpUsesRemaining = AutoHelpUsesRemaining,
     };
 
     public static SavedGame FromSnapshot(string name, GameSnapshot snapshot, bool isFinished) => new()
@@ -91,6 +95,7 @@ public sealed class SavedGame
         HeldPiece = snapshot.HeldPiece,
         CanHold = snapshot.CanHold,
         Bag = snapshot.Bag.ToList(),
+        AutoHelpUsesRemaining = snapshot.AutoHelpUsesRemaining,
         SavedAt = DateTimeOffset.UtcNow,
     };
 

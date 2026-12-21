@@ -99,4 +99,24 @@ public static class GameConstants
     /// Cinci linii simultane = Pentis.
     /// </summary>
     public static IReadOnlyList<int> LineClearScores { get; } = [0, 100, 300, 500, 800, 1200];
+
+    /// <summary>Durata modului Ajutor (Auto), în milisecunde.</summary>
+    public const int AutoHelpDurationMs = 6000;
+
+    /// <summary>Numărul maxim de activări Ajutor pe partidă.</summary>
+    public const int AutoHelpMaxUses = 2;
+
+    /// <summary>Intervalul dintre plasările automate de forme Ajutor, în milisecunde.</summary>
+    public const int AutoHelpPlaceIntervalMs = 450;
+
+    /// <summary>Durata animației de cădere a unei forme Ajutor, în milisecunde.</summary>
+    public const int AutoHelpFallMs = 320;
+
+    /// <summary>Numărul maxim de celule pe o formă temporară Ajutor.</summary>
+    public const int AutoHelpMaxCellsPerPiece = 5;
+
+    /// <summary>
+    /// Identificator de culoare pentru celulele plasate în modul Ajutor (în afara 1–12).
+    /// </summary>
+    public const int AutoHelpColorId = 13;
 }

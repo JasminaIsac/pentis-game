@@ -60,6 +60,7 @@ internal sealed class GameView : UserControl
     private PauseMenuOverlay? _pauseMenu;
     private SettingsView? _settingsOverlay;
     private NameEntryView? _nameEntryOverlay;
+    private readonly Button _helpButton;
 
     private LevelAtmosphere _atmosphereFrom;
     private LevelAtmosphere _atmosphereTo;
@@ -118,6 +119,20 @@ internal sealed class GameView : UserControl
 
         _timer = new System.Windows.Forms.Timer { Interval = 16 };
         _timer.Tick += OnTimerTick;
+
+        _helpButton = new Button
+        {
+            Text = "Ajutor (2)",
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(48, 72, 88),
+            ForeColor = Color.White,
+            Font = new Font("Segoe UI", 11F, FontStyle.Bold),
+            UseVisualStyleBackColor = false,
+            TabStop = false,
+        };
+        _helpButton.FlatAppearance.BorderColor = Color.FromArgb(100, 140, 160);
+        _helpButton.Click += (_, _) => TryActivateAutoHelpFromUi();
+        Controls.Add(_helpButton);
 
         _engine.ScoreChanged += OnScoreChanged;
         _engine.LevelChanged += OnLevelChanged;
@@ -227,6 +242,16 @@ internal sealed class GameView : UserControl
 
         _boardArea = new Rectangle(originX, originY, boardW, boardH);
         _panelArea = new Rectangle(originX + boardW + gap, originY, panelWidth, boardH);
+
+        var pad = Math.Max(12, _panelArea.Width / 14);
+        var btnW = Math.Max(40, _panelArea.Width - pad * 2);
+        var btnH = Math.Clamp(_panelArea.Height / 16, 32, 44);
+        _helpButton.Bounds = new Rectangle(
+            _panelArea.Left + pad,
+            _panelArea.Bottom - pad - btnH - 28,
+            btnW,
+            btnH);
+        UpdateHelpButton();
         Invalidate();
     }
 
@@ -260,6 +285,17 @@ internal sealed class GameView : UserControl
 
         if (_pauseMenu is not null)
         {
+            if (key is Keys.M)
+            {
+                if (IsOneShotKey(key) && !_oneShotKeysDown.Add(key))
+                {
+                    return true;
+                }
+
+                ToggleAudioMute();
+                return true;
+            }
+
             if (key is Keys.Escape or Keys.P)
             {
                 if (IsOneShotKey(key) && !_oneShotKeysDown.Add(key))
@@ -281,6 +317,12 @@ internal sealed class GameView : UserControl
                 return true;
             }
 
+            if (key is Keys.M)
+            {
+                ToggleAudioMute();
+                return true;
+            }
+
             if (key is Keys.Escape)
             {
                 RequestReturnToMenu(confirm: false);
@@ -296,6 +338,29 @@ internal sealed class GameView : UserControl
             return false;
         }
 
+        // În Ajutor: doar pauză (Esc/P) și mute (M); restul e blocat.
+        if (_engine.IsAutoHelpActive)
+        {
+            if (IsOneShotKey(key) && !_oneShotKeysDown.Add(key))
+            {
+                return true;
+            }
+
+            if (key is Keys.M)
+            {
+                ToggleAudioMute();
+                return true;
+            }
+
+            if (key is Keys.Escape or Keys.P)
+            {
+                OpenPauseMenu();
+                return true;
+            }
+
+            return true;
+        }
+
         if (IsOneShotKey(key) && !_oneShotKeysDown.Add(key))
         {
             return true;
@@ -303,6 +368,14 @@ internal sealed class GameView : UserControl
 
         switch (key)
         {
+            case Keys.M:
+                ToggleAudioMute();
+                return true;
+
+            case Keys.H:
+                TryActivateAutoHelpFromUi();
+                return true;
+
             case Keys.Left:
                 if (!_leftHeld)
                 {
@@ -502,7 +575,7 @@ internal sealed class GameView : UserControl
         }
         else
         {
-            if (!_engine.IsClearingLines)
+            if (!_engine.IsClearingLines && !_engine.IsAutoHelpActive)
             {
                 HandleHeldKeys(elapsedMs);
             }
@@ -511,6 +584,7 @@ internal sealed class GameView : UserControl
         }
 
         AdvanceLevelTransition(elapsedMs);
+        UpdateHelpButton();
         Invalidate();
     }
 
@@ -533,7 +607,7 @@ internal sealed class GameView : UserControl
 
     private void HandleHeldKeys(double elapsedMs)
     {
-        if (_engine.State != GameState.Playing)
+        if (_engine.State != GameState.Playing || _engine.IsAutoHelpActive)
         {
             return;
         }
@@ -631,6 +705,24 @@ internal sealed class GameView : UserControl
         y += 22;
         g.DrawString(_displayLines.ToString(), _valueFont, _textBrush, x, y);
 
+        y += 28 + blockGap;
+        g.DrawString("AJUTOR", _labelFont, _textBrush, x, y);
+        y += 22;
+        if (_engine.IsAutoHelpActive)
+        {
+            var secs = Math.Ceiling(_engine.AutoHelpRemainingMs / 1000.0);
+            g.DrawString($"{secs:0}s", _valueFont, _textBrush, x, y);
+        }
+        else
+        {
+            g.DrawString(
+                $"{_engine.AutoHelpUsesRemaining}/{GameConstants.AutoHelpMaxUses}",
+                _valueFont,
+                _textBrush,
+                x,
+                y);
+        }
+
         var sizeText = $"{_settings.BoardWidth}×{_settings.BoardHeight}";
         var sizeSize = g.MeasureString(sizeText, _labelFont);
         g.DrawString(
@@ -655,6 +747,26 @@ internal sealed class GameView : UserControl
             return;
         }
 
+        if (_engine.IsAutoHelpActive)
+        {
+            var banner = new Rectangle(
+                _boardArea.Left,
+                Math.Max(0, _boardArea.Top - 40),
+                _boardArea.Width,
+                36);
+            g.FillRectangle(_demoBannerBrush, banner);
+            var secs = Math.Ceiling(_engine.AutoHelpRemainingMs / 1000.0);
+            var autoText = $"AJUTOR — {secs:0}s  ·  fără control";
+            var autoSize = g.MeasureString(autoText, _labelFont);
+            g.DrawString(
+                autoText,
+                _labelFont,
+                _textBrush,
+                banner.Left + (banner.Width - autoSize.Width) / 2,
+                banner.Top + (banner.Height - autoSize.Height) / 2);
+            return;
+        }
+
         if (_engine.State == GameState.GameOver)
         {
             g.FillRectangle(_overlayBrush, _boardArea);
@@ -669,6 +781,63 @@ internal sealed class GameView : UserControl
                 _boardArea.Top + _boardArea.Height / 2f + 28);
             DrawHint(g, "Esc — meniu   ·   R — repornire");
         }
+    }
+
+    private void TryActivateAutoHelpFromUi()
+    {
+        if (_demoActive ||
+            _pauseMenu is not null ||
+            _settingsOverlay is not null ||
+            _nameEntryOverlay is not null ||
+            _engine.State != GameState.Playing)
+        {
+            return;
+        }
+
+        if (!_engine.TryActivateAutoHelp())
+        {
+            return;
+        }
+
+        ClearHeldKeys();
+        UpdateHelpButton();
+        SyncHudFromEngine();
+        Invalidate();
+    }
+
+    private void UpdateHelpButton()
+    {
+        if (_helpButton.IsDisposed)
+        {
+            return;
+        }
+
+        var canUse = !_demoActive &&
+                     _pauseMenu is null &&
+                     _settingsOverlay is null &&
+                     _nameEntryOverlay is null &&
+                     _engine.State == GameState.Playing &&
+                     !_engine.IsAutoHelpActive &&
+                     _engine.AutoHelpUsesRemaining > 0;
+
+        _helpButton.Enabled = canUse;
+        _helpButton.Visible = !_demoActive;
+
+        if (_engine.IsAutoHelpActive)
+        {
+            var secs = Math.Ceiling(_engine.AutoHelpRemainingMs / 1000.0);
+            _helpButton.Text = $"Ajutor… {secs:0}s";
+        }
+        else
+        {
+            _helpButton.Text = $"Ajutor ({_engine.AutoHelpUsesRemaining}) · H";
+        }
+    }
+
+    private void ToggleAudioMute()
+    {
+        _audio.ToggleSessionMute();
+        Invalidate();
     }
 
     private void OpenPauseMenu()
@@ -1222,7 +1391,7 @@ internal sealed class GameView : UserControl
     private static bool IsOneShotKey(Keys key) => key is
         Keys.Up or Keys.X or Keys.Z or Keys.Space or Keys.C or
         Keys.ShiftKey or Keys.LShiftKey or Keys.RShiftKey or
-        Keys.P or Keys.Escape or Keys.R;
+        Keys.P or Keys.Escape or Keys.R or Keys.H or Keys.M;
 
     private static StringFormat Centered() => new()
     {

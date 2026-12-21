@@ -41,8 +41,10 @@ Varianta publicată cere .NET Desktop Runtime 10 pe calculatorul pe care ruleaz�
 | Coborâre rapidă (soft drop) | ↓ |
 | Fixare imediată (hard drop) | Spațiu |
 | Hold (păstrează piesa) | C sau Shift |
-| Pauză / reluare | P sau Esc |
+| Pauză / reluare | P sau Esc (inclusiv în timpul Ajutor) |
 | Repornire | R |
+| Ajutor (Auto, max 2 / partidă) | H sau butonul *Ajutor* |
+| Mute audio (tot) | M |
 | Ecran complet | F11 |
 | Închide tutorialul Demo | Enter sau Spațiu |
 
@@ -56,6 +58,7 @@ Varianta publicată cere .NET Desktop Runtime 10 pe calculatorul pe care ruleaz�
 - Salvarea partidei sub un nume protejat cu parolă și continuarea ei din meniul *Continuă*.
 - Clasament local cu partidele terminate și cele salvate.
 - Setări: muzică și efecte cu volum, ecran complet, tutorial Demo, dimensiunea puțului, umplerea inițială (0–75%), nivelul de start.
+- **Ajutor (Auto):** de cel mult 2 ori pe partidă (se păstrează la salvare/continuare), timp de 6 s sistemul umple goluri cu forme temporare; pe liniile eliminate scorul scade cu același tabel ca la clear normal; în timpul Ajutorului nu poți controla jocul.
 
 ## Fișiere de date
 

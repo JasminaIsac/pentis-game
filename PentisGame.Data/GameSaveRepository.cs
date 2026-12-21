@@ -7,7 +7,7 @@ namespace PentisGame.Data;
 
 /// <summary>
 /// Salvează partidele în %AppData%\PentisGame\clasament.txt
-/// Format: Name|Score|Level|Lines|StartLevel|Finished|W|H|Cells|Current|Hold|CanHold|Bag|SavedAt|Salt|Hash
+/// Format: Name|Score|Level|Lines|StartLevel|Finished|W|H|Cells|Current|Hold|CanHold|Bag|SavedAt|Salt|Hash|AutoHelpUses
 /// </summary>
 public sealed class GameSaveRepository
 {
@@ -124,7 +124,7 @@ public sealed class GameSaveRepository
     {
         var sb = new StringBuilder();
         sb.AppendLine("# Pentis clasament / salvări");
-        sb.AppendLine("# Name|Score|Level|Lines|StartLevel|Finished|W|H|Cells|Current|Hold|CanHold|Bag|SavedAt|KeywordSalt|KeywordHash");
+        sb.AppendLine("# Name|Score|Level|Lines|StartLevel|Finished|W|H|Cells|Current|Hold|CanHold|Bag|SavedAt|KeywordSalt|KeywordHash|AutoHelpUses");
         foreach (var game in games.OrderByDescending(g => g.Score))
         {
             sb.AppendLine(Format(game));
@@ -163,7 +163,8 @@ public sealed class GameSaveRepository
             bag,
             savedAt,
             salt,
-            hash);
+            hash,
+            game.AutoHelpUsesRemaining.ToString(CultureInfo.InvariantCulture));
     }
 
     private static bool TryParse(string line, out SavedGame game)
@@ -215,6 +216,16 @@ public sealed class GameSaveRepository
             {
                 game.KeywordSaltHex = parts[14] == "-" ? "" : parts[14];
                 game.KeywordHashHex = parts[15] == "-" ? "" : parts[15];
+            }
+
+            if (parts.Length >= 17 &&
+                int.TryParse(parts[16], NumberStyles.Integer, CultureInfo.InvariantCulture, out var autoUses))
+            {
+                game.AutoHelpUsesRemaining = Math.Clamp(autoUses, 0, GameConstants.AutoHelpMaxUses);
+            }
+            else
+            {
+                game.AutoHelpUsesRemaining = GameConstants.AutoHelpMaxUses;
             }
 
             return true;

@@ -22,6 +22,7 @@ internal sealed class GameAudio : IDisposable
     private double _musicVolume = 0.45;
     private int _sfxVolumePercent = 100;
     private bool _musicWanted;
+    private bool _sessionMuted;
     private bool _disposed;
     private bool _musicOpened;
 
@@ -61,6 +62,9 @@ internal sealed class GameAudio : IDisposable
         });
     }
 
+    /// <summary>True când M a stins tot audio-ul pentru sesiunea curentă.</summary>
+    public bool IsSessionMuted => _sessionMuted;
+
     public void ApplySettings(bool musicEnabled, bool sfxEnabled, int musicVolumePercent, int sfxVolumePercent)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -71,15 +75,7 @@ internal sealed class GameAudio : IDisposable
         if (_musicEnabled != musicEnabled)
         {
             _musicEnabled = musicEnabled;
-            if (_musicEnabled && _musicWanted)
-            {
-                StartMusic();
-            }
-            else if (!_musicEnabled)
-            {
-                _music.Pause();
-                _music.Volume = 0;
-            }
+            SyncMusicPlayback();
         }
         else
         {
@@ -87,12 +83,23 @@ internal sealed class GameAudio : IDisposable
         }
     }
 
+    /// <summary>
+    /// Comută mute global (muzică + SFX). La unmute revine la setările de dinainte.
+    /// </summary>
+    public void ToggleSessionMute()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _sessionMuted = !_sessionMuted;
+        SyncMusicPlayback();
+    }
+
     public void StartMusic()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _musicWanted = true;
-        if (!_musicEnabled || !File.Exists(_musicPath))
+        if (!MusicEffectivelyEnabled || !File.Exists(_musicPath))
         {
+            ApplyMusicVolume();
             return;
         }
 
@@ -154,14 +161,60 @@ internal sealed class GameAudio : IDisposable
         _disposed = true;
     }
 
+    private bool MusicEffectivelyEnabled => _musicEnabled && !_sessionMuted;
+
+    private bool SfxEffectivelyEnabled => _sfxEnabled && !_sessionMuted;
+
+    private void SyncMusicPlayback()
+    {
+        if (!_musicWanted)
+        {
+            ApplyMusicVolume();
+            return;
+        }
+
+        if (MusicEffectivelyEnabled)
+        {
+            try
+            {
+                if (!_musicOpened && File.Exists(_musicPath))
+                {
+                    _music.Open(new Uri(_musicPath, UriKind.Absolute));
+                    _musicOpened = true;
+                }
+
+                ApplyMusicVolume();
+                _music.Play();
+            }
+            catch (InvalidOperationException)
+            {
+            }
+            catch (Exception)
+            {
+            }
+        }
+        else
+        {
+            try
+            {
+                _music.Pause();
+            }
+            catch (InvalidOperationException)
+            {
+            }
+
+            _music.Volume = 0;
+        }
+    }
+
     private void ApplyMusicVolume()
     {
-        _music.Volume = _musicEnabled ? _musicVolume * MusicMasterScale : 0;
+        _music.Volume = MusicEffectivelyEnabled ? _musicVolume * MusicMasterScale : 0;
     }
 
     private void OnMusicEnded(object? sender, EventArgs e)
     {
-        if (_disposed || !_musicWanted || !_musicEnabled)
+        if (_disposed || !_musicWanted || !MusicEffectivelyEnabled)
         {
             return;
         }
@@ -179,7 +232,7 @@ internal sealed class GameAudio : IDisposable
     private void PlayFile(MciPlayer player)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_sfxEnabled)
+        if (!SfxEffectivelyEnabled)
         {
             return;
         }
@@ -188,7 +241,7 @@ internal sealed class GameAudio : IDisposable
         var volume = _sfxVolumePercent;
         ThreadPool.QueueUserWorkItem(_ =>
         {
-            if (_disposed || !_sfxEnabled)
+            if (_disposed || !SfxEffectivelyEnabled)
             {
                 return;
             }

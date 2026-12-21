@@ -42,6 +42,7 @@ public sealed class Theme
         10 => Color.WhiteSmoke,    // X
         11 => Color.YellowGreen,   // Y
         12 => Color.Tomato,        // Z
+        GameConstants.AutoHelpColorId => Color.FromArgb(120, 220, 255), // Ajutor
         _ => BoardBackground,
     };
 
