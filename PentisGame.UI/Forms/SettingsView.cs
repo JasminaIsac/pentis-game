@@ -38,6 +38,7 @@ internal sealed class SettingsView : UserControl
     private readonly TextBox _musicVolumeValue;
     private readonly DarkVolumeSlider _sfxVolumeBar;
     private readonly TextBox _sfxVolumeValue;
+    private readonly ComboBox _themeCombo;
     private readonly ComboBox? _boardSizeCombo;
     private readonly ComboBox? _fillCombo;
     private readonly Label? _fillHint;
@@ -82,6 +83,12 @@ internal sealed class SettingsView : UserControl
         AddSection("General", ref y);
         _fullscreenCheck = AddCheck("Ecran complet la start (F11 în joc)", ref y, _draft.Fullscreen);
         _demoCheck = AddCheck("Tutorial Demo la începutul partidei", ref y, _draft.DemoEnabled);
+
+        AddFieldLabel("Temă fundal", ref y);
+        _themeCombo = AddCombo(ref y);
+        _themeCombo.Items.Add("Peșteră");
+        _themeCombo.Items.Add("Crăciun");
+        _themeCombo.SelectedIndex = GameSettings.NormalizeTheme(_draft.Theme) == GameSettings.ThemeChristmas ? 1 : 0;
         y += 12;
 
         AddSection("Audio", ref y);
@@ -154,7 +161,7 @@ internal sealed class SettingsView : UserControl
         {
             AddSection("În timpul jocului", ref y);
             AddMuted("Tabla, umplerea și greutatea se aleg din meniu, înainte de „Joc nou”.", ref y, height: 40);
-            AddMuted("Muzica, efectele și ecranul complet se pot schimba oricând.", ref y, height: 28);
+            AddMuted("Muzica, efectele, tema și ecranul complet se pot schimba oricând.", ref y, height: 28);
         }
 
         y += 16;
@@ -448,6 +455,9 @@ internal sealed class SettingsView : UserControl
         _draft.MusicVolume = _musicVolumeBar.Value;
         _draft.SfxEnabled = _sfxCheck.Checked;
         _draft.SfxVolume = _sfxVolumeBar.Value;
+        _draft.Theme = _themeCombo.SelectedIndex == 1
+            ? GameSettings.ThemeChristmas
+            : GameSettings.ThemeCave;
 
         if (_allowPreGameOptions &&
             _difficultyUpDown is not null &&

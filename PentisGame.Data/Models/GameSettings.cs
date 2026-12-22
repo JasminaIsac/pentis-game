@@ -32,8 +32,14 @@ public sealed class GameSettings
     /// </summary>
     public int BoardFillPercent { get; set; }
 
-    /// <summary>Tema de culori.</summary>
-    public string Theme { get; set; } = "dark";
+    /// <summary>Tema de fundal: peșteră (implicit) sau Crăciun.</summary>
+    public const string ThemeCave = "cave";
+
+    /// <summary>Tema de fundal de Crăciun.</summary>
+    public const string ThemeChristmas = "christmas";
+
+    /// <summary>Tema de fundal a ecranului de joc.</summary>
+    public string Theme { get; set; } = ThemeCave;
 
     /// <summary>Lățimea puțului în coloane.</summary>
     public int BoardWidth { get; set; } = GameConstants.BoardWidth;
@@ -58,10 +64,18 @@ public sealed class GameSettings
         BoardFillPercent = StartingBoardSeeder.ClampFillPercent(BoardFillPercent);
         BoardWidth = Math.Clamp(BoardWidth, GameConstants.BoardWidth, GameConstants.MaxBoardWidth);
         BoardHeight = Math.Clamp(BoardHeight, GameConstants.BoardHeight, GameConstants.MaxBoardHeight);
-        if (string.IsNullOrWhiteSpace(Theme))
+        Theme = NormalizeTheme(Theme);
+    }
+
+    /// <summary>Mapează valorile vechi / necunoscute la tema peșteră.</summary>
+    public static string NormalizeTheme(string? theme)
+    {
+        if (string.Equals(theme, ThemeChristmas, StringComparison.OrdinalIgnoreCase))
         {
-            Theme = "dark";
+            return ThemeChristmas;
         }
+
+        return ThemeCave;
     }
 
     /// <summary>Copie profundă a setărilor.</summary>

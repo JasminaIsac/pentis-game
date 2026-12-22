@@ -16,6 +16,7 @@ internal sealed class GameView : UserControl
     private readonly IAppHost _host;
     private readonly GameEngine _engine;
     private readonly BoardRenderer _renderer;
+    private IGameBackground _background;
     private readonly Theme _theme;
     private readonly GameSettings _settings;
     private string _playerName;
@@ -67,6 +68,8 @@ internal sealed class GameView : UserControl
     private double _levelTransitionRemainingMs;
     private bool _levelTransitionActive;
     private int _transitionLevelAnnounce;
+    private int _bgFromLevel = 1;
+    private int _bgToLevel = 1;
 
     public GameView(
         IAppHost host,
@@ -98,6 +101,9 @@ internal sealed class GameView : UserControl
 
         _theme = Theme.Dark;
         _renderer = new BoardRenderer(_theme);
+        _background = CreateBackground(_settings.Theme);
+        _bgFromLevel = _settings.StartLevel;
+        _bgToLevel = _settings.StartLevel;
         _engine = new GameEngine(
             boardWidth: _settings.BoardWidth,
             boardHeight: _settings.BoardHeight);
@@ -183,6 +189,7 @@ internal sealed class GameView : UserControl
             _timer.Dispose();
             _audio.Dispose();
             _renderer.Dispose();
+            _background.Dispose();
             _titleFont.Dispose();
             _labelFont.Dispose();
             _valueFont.Dispose();
@@ -479,6 +486,7 @@ internal sealed class GameView : UserControl
 
         var g = e.Graphics;
         g.Clear(atmosphere.Window);
+        DrawGameBackground(g);
 
         _renderer.Draw(g, _engine, _boardArea);
         DrawSidePanel(g);
@@ -584,6 +592,8 @@ internal sealed class GameView : UserControl
         }
 
         AdvanceLevelTransition(elapsedMs);
+        var animateBackground = _demoActive || _engine.State == GameState.Playing;
+        _background.Update(elapsedMs, animateBackground, _displayLevel);
         UpdateHelpButton();
         Invalidate();
     }
@@ -885,7 +895,7 @@ internal sealed class GameView : UserControl
     {
         BeginInvoke(() =>
         {
-            ReloadAudioSettings();
+            ReloadLiveSettings();
             ClearOverlays();
             if (_engine.State != GameState.Paused)
             {
@@ -896,7 +906,7 @@ internal sealed class GameView : UserControl
         });
     }
 
-    private void ReloadAudioSettings()
+    private void ReloadLiveSettings()
     {
         var latest = _settingsRepository.Load();
         _settings.MusicEnabled = latest.MusicEnabled;
@@ -908,7 +918,20 @@ internal sealed class GameView : UserControl
             _settings.SfxEnabled,
             _settings.MusicVolume,
             _settings.SfxVolume);
+
+        var theme = GameSettings.NormalizeTheme(latest.Theme);
+        if (!string.Equals(_settings.Theme, theme, StringComparison.Ordinal))
+        {
+            _settings.Theme = theme;
+            _background.Dispose();
+            _background = CreateBackground(theme);
+        }
     }
+
+    private static IGameBackground CreateBackground(string theme) =>
+        GameSettings.NormalizeTheme(theme) == GameSettings.ThemeChristmas
+            ? new ChristmasBackground()
+            : new CrystalCaveBackground();
 
     private void ShowPauseOverlay()
     {
@@ -1279,6 +1302,8 @@ internal sealed class GameView : UserControl
         // Pornește de la nuanța curentă (inclusiv pe mijlocul unei tranziții).
         _atmosphereFrom = CurrentAtmosphere();
         _atmosphereTo = _theme.GetAtmosphere(newLevel);
+        _bgFromLevel = _bgToLevel;
+        _bgToLevel = newLevel;
         _levelTransitionRemainingMs = GameConstants.LevelTransitionMs;
         _levelTransitionActive = true;
         _transitionLevelAnnounce = newLevel;
@@ -1290,9 +1315,28 @@ internal sealed class GameView : UserControl
         var atmosphere = _theme.GetAtmosphere(level);
         _atmosphereFrom = atmosphere;
         _atmosphereTo = atmosphere;
+        _bgFromLevel = level;
+        _bgToLevel = level;
         _levelTransitionRemainingMs = 0;
         _levelTransitionActive = false;
         ApplyAtmosphere(atmosphere);
+    }
+
+    private void DrawGameBackground(Graphics g)
+    {
+        if (!_background.HasImages)
+        {
+            return;
+        }
+
+        var fade = 1f;
+        if (_levelTransitionActive)
+        {
+            var t = 1.0 - (_levelTransitionRemainingMs / GameConstants.LevelTransitionMs);
+            fade = (float)EaseInOut(Math.Clamp(t, 0.0, 1.0));
+        }
+
+        _background.Draw(g, ClientRectangle, _bgFromLevel, _bgToLevel, fade);
     }
 
     private void DrawLevelUpBanner(Graphics g, LevelAtmosphere atmosphere)

@@ -26,6 +26,7 @@ public class SettingsRepositoryTests
                 BoardHeight = 28,
                 StartLevel = 3,
                 BoardFillPercent = 50,
+                Theme = GameSettings.ThemeChristmas,
             };
 
             repo.Save(settings);
@@ -41,6 +42,7 @@ public class SettingsRepositoryTests
             Assert.Equal(28, loaded.BoardHeight);
             Assert.Equal(3, loaded.StartLevel);
             Assert.Equal(50, loaded.BoardFillPercent);
+            Assert.Equal(GameSettings.ThemeChristmas, loaded.Theme);
         }
         finally
         {
@@ -63,6 +65,7 @@ public class SettingsRepositoryTests
             Assert.True(loaded.MusicEnabled);
             Assert.True(loaded.SfxEnabled);
             Assert.False(loaded.Fullscreen);
+            Assert.Equal(GameSettings.ThemeCave, loaded.Theme);
         }
         finally
         {
@@ -78,5 +81,17 @@ public class SettingsRepositoryTests
         Assert.Equal(GameConstants.MaxBoardWidth, settings.BoardWidth);
         Assert.Equal(GameConstants.BoardHeight, settings.BoardHeight);
         Assert.Equal(75, settings.BoardFillPercent);
+    }
+
+    [Fact]
+    public void Clamp_MapsLegacyThemeToCave()
+    {
+        var settings = new GameSettings { Theme = "dark" };
+        settings.Clamp();
+        Assert.Equal(GameSettings.ThemeCave, settings.Theme);
+
+        settings.Theme = "CHRISTMAS";
+        settings.Clamp();
+        Assert.Equal(GameSettings.ThemeChristmas, settings.Theme);
     }
 }
