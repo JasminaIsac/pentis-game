@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows.Media;
+using PentisGame.Data.Models;
 
 namespace PentisGame.UI.Audio;
 
@@ -16,7 +17,9 @@ internal sealed class GameAudio : IDisposable
     private readonly MciPlayer _newLevel;
     private readonly MciPlayer _gameOver;
     private readonly MciPlayer _lineClear;
-    private readonly string _musicPath;
+    private readonly string _effectsDirectory;
+    private string _musicPath;
+    private string _musicTrack = MusicTracks.Unity;
     private bool _musicEnabled = true;
     private bool _sfxEnabled = true;
     private double _musicVolume = 0.45;
@@ -29,7 +32,8 @@ internal sealed class GameAudio : IDisposable
     public GameAudio()
     {
         var effects = ResolveEffectsDirectory();
-        _musicPath = Path.Combine(effects, "unity-bgm.m4a");
+        _effectsDirectory = effects;
+        _musicPath = Path.Combine(effects, MusicTracks.FileName(_musicTrack));
         _blockFall = new MciPlayer(Path.Combine(effects, "block-fall.mp3"), "pentis_fall");
         _newLevel = new MciPlayer(Path.Combine(effects, "new-level.mp3"), "pentis_level");
         _gameOver = new MciPlayer(Path.Combine(effects, "game-over.mp3"), "pentis_over");
@@ -44,43 +48,81 @@ internal sealed class GameAudio : IDisposable
         _lineClear = new MciPlayer(lineClearPath, "pentis_line", ownsFile: true);
 
         _music.MediaEnded += OnMusicEnded;
+        _music.MediaOpened += OnMusicOpened;
         _music.MediaFailed += (_, _) => { };
 
-        // Deschide SFX o dată în fundal — primul Space nu mai așteaptă open MCI pe UI.
-        ThreadPool.QueueUserWorkItem(_ =>
+        // MCI e legat de thread-ul care deschide; UI-ul are message pump, ThreadPool nu.
+        WarmUpSfx();
+    }
+
+    private void WarmUpSfx()
+    {
+        try
         {
-            try
-            {
-                _blockFall.WarmUp();
-                _newLevel.WarmUp();
-                _gameOver.WarmUp();
-                _lineClear.WarmUp();
-            }
-            catch (InvalidOperationException)
-            {
-            }
-        });
+            _blockFall.WarmUp();
+            _newLevel.WarmUp();
+            _gameOver.WarmUp();
+            _lineClear.WarmUp();
+        }
+        catch (InvalidOperationException)
+        {
+        }
     }
 
     /// <summary>True când M a stins tot audio-ul pentru sesiunea curentă.</summary>
     public bool IsSessionMuted => _sessionMuted;
 
-    public void ApplySettings(bool musicEnabled, bool sfxEnabled, int musicVolumePercent, int sfxVolumePercent)
+    public void ApplySettings(
+        bool musicEnabled,
+        bool sfxEnabled,
+        int musicVolumePercent,
+        int sfxVolumePercent,
+        string? musicTrack = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _sfxEnabled = sfxEnabled;
         _sfxVolumePercent = Math.Clamp(sfxVolumePercent, 0, 100);
         _musicVolume = Math.Clamp(musicVolumePercent, 0, 100) / 100.0;
 
+        var nextTrack = MusicTracks.Normalize(musicTrack ?? _musicTrack);
+        var trackChanged = !string.Equals(_musicTrack, nextTrack, StringComparison.Ordinal);
+        if (trackChanged)
+        {
+            SwitchMusicTrack(nextTrack);
+        }
+
         if (_musicEnabled != musicEnabled)
         {
             _musicEnabled = musicEnabled;
             SyncMusicPlayback();
         }
-        else
+        else if (!trackChanged)
         {
             ApplyMusicVolume();
         }
+        else
+        {
+            SyncMusicPlayback();
+        }
+    }
+
+    private void SwitchMusicTrack(string track)
+    {
+        _musicTrack = track;
+        _musicPath = Path.Combine(_effectsDirectory, MusicTracks.FileName(track));
+        try
+        {
+            _music.Stop();
+            _music.Close();
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (Exception)
+        {
+        }
+
+        _musicOpened = false;
     }
 
     /// <summary>
@@ -152,6 +194,7 @@ internal sealed class GameAudio : IDisposable
         }
 
         _music.MediaEnded -= OnMusicEnded;
+        _music.MediaOpened -= OnMusicOpened;
         StopMusic();
         _music.Close();
         _blockFall.Dispose();
@@ -212,6 +255,24 @@ internal sealed class GameAudio : IDisposable
         _music.Volume = MusicEffectivelyEnabled ? _musicVolume * MusicMasterScale : 0;
     }
 
+    private void OnMusicOpened(object? sender, EventArgs e)
+    {
+        if (_disposed || !_musicWanted || !MusicEffectivelyEnabled)
+        {
+            return;
+        }
+
+        try
+        {
+            ApplyMusicVolume();
+            _music.Position = TimeSpan.Zero;
+            _music.Play();
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
     private void OnMusicEnded(object? sender, EventArgs e)
     {
         if (_disposed || !_musicWanted || !MusicEffectivelyEnabled)
@@ -237,23 +298,13 @@ internal sealed class GameAudio : IDisposable
             return;
         }
 
-        // MCI pe UI thread blochează Space câteva sute de ms–secunde.
-        var volume = _sfxVolumePercent;
-        ThreadPool.QueueUserWorkItem(_ =>
+        try
         {
-            if (_disposed || !SfxEffectivelyEnabled)
-            {
-                return;
-            }
-
-            try
-            {
-                player.Play(loop: false, volumePercent: volume);
-            }
-            catch (InvalidOperationException)
-            {
-            }
-        });
+            player.Play(loop: false, volumePercent: _sfxVolumePercent);
+        }
+        catch (InvalidOperationException)
+        {
+        }
     }
 
     private static string ResolveEffectsDirectory()

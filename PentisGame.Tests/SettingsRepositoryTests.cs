@@ -20,6 +20,7 @@ public class SettingsRepositoryTests
                 DemoEnabled = false,
                 MusicEnabled = false,
                 MusicVolume = 40,
+                MusicTrack = MusicTracks.Korobeiniki,
                 SfxEnabled = true,
                 SfxVolume = 80,
                 BoardWidth = 14,
@@ -36,6 +37,7 @@ public class SettingsRepositoryTests
             Assert.False(loaded.DemoEnabled);
             Assert.False(loaded.MusicEnabled);
             Assert.Equal(40, loaded.MusicVolume);
+            Assert.Equal(MusicTracks.Korobeiniki, loaded.MusicTrack);
             Assert.True(loaded.SfxEnabled);
             Assert.Equal(80, loaded.SfxVolume);
             Assert.Equal(14, loaded.BoardWidth);
@@ -63,6 +65,7 @@ public class SettingsRepositoryTests
             Assert.Equal(0, loaded.BoardFillPercent);
             Assert.True(loaded.DemoEnabled);
             Assert.True(loaded.MusicEnabled);
+            Assert.Equal(MusicTracks.Unity, loaded.MusicTrack);
             Assert.True(loaded.SfxEnabled);
             Assert.False(loaded.Fullscreen);
             Assert.Equal(GameSettings.ThemeCave, loaded.Theme);
@@ -93,5 +96,17 @@ public class SettingsRepositoryTests
         settings.Theme = "CHRISTMAS";
         settings.Clamp();
         Assert.Equal(GameSettings.ThemeChristmas, settings.Theme);
+    }
+
+    [Fact]
+    public void Clamp_MapsUnknownMusicTrackToUnity()
+    {
+        var settings = new GameSettings { MusicTrack = "unknown" };
+        settings.Clamp();
+        Assert.Equal(MusicTracks.Unity, settings.MusicTrack);
+
+        settings.MusicTrack = "KOROBEINIKI";
+        settings.Clamp();
+        Assert.Equal(MusicTracks.Korobeiniki, settings.MusicTrack);
     }
 }

@@ -13,6 +13,9 @@ public sealed class GameSettings
     /// <summary>Volumul muzicii de fundal (0–100).</summary>
     public int MusicVolume { get; set; } = 45;
 
+    /// <summary>Piesa de fundal (implicit Unity).</summary>
+    public string MusicTrack { get; set; } = MusicTracks.Unity;
+
     /// <summary>Efectele sonore (blocuri / linii) sunt active.</summary>
     public bool SfxEnabled { get; set; } = true;
 
@@ -60,6 +63,7 @@ public sealed class GameSettings
     {
         StartLevel = Math.Clamp(StartLevel, GameConstants.StartLevelMin, GameConstants.StartLevelMax);
         MusicVolume = Math.Clamp(MusicVolume, 0, 100);
+        MusicTrack = MusicTracks.Normalize(MusicTrack);
         SfxVolume = Math.Clamp(SfxVolume, 0, 100);
         BoardFillPercent = StartingBoardSeeder.ClampFillPercent(BoardFillPercent);
         BoardWidth = Math.Clamp(BoardWidth, GameConstants.BoardWidth, GameConstants.MaxBoardWidth);
@@ -83,6 +87,7 @@ public sealed class GameSettings
     {
         MusicEnabled = MusicEnabled,
         MusicVolume = MusicVolume,
+        MusicTrack = MusicTrack,
         SfxEnabled = SfxEnabled,
         SfxVolume = SfxVolume,
         GhostEnabled = GhostEnabled,

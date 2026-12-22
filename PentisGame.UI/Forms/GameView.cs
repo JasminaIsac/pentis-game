@@ -151,7 +151,8 @@ internal sealed class GameView : UserControl
             _settings.MusicEnabled,
             _settings.SfxEnabled,
             _settings.MusicVolume,
-            _settings.SfxVolume);
+            _settings.SfxVolume,
+            _settings.MusicTrack);
 
         Resize += (_, _) =>
         {
@@ -255,7 +256,7 @@ internal sealed class GameView : UserControl
         var btnH = Math.Clamp(_panelArea.Height / 16, 32, 44);
         _helpButton.Bounds = new Rectangle(
             _panelArea.Left + pad,
-            _panelArea.Bottom - pad - btnH - 28,
+            _panelArea.Bottom - pad - btnH,
             btnW,
             btnH);
         UpdateHelpButton();
@@ -674,7 +675,7 @@ internal sealed class GameView : UserControl
         y += 36 + blockGap;
 
         g.DrawString("PIESA URMĂTOARE", _labelFont, _textBrush, x, y);
-        y += 22;
+        y += 30;
         var nextBox = new Rectangle(x, y, width, previewSize);
         g.DrawRectangle(_panelBorderPen, nextBox);
         var next = _engine.PeekNext(1);
@@ -685,7 +686,7 @@ internal sealed class GameView : UserControl
 
         y += previewSize + blockGap;
         g.DrawString("REZERVĂ", _labelFont, _textBrush, x, y);
-        y += 22;
+        y += 30;
         var holdBox = new Rectangle(x, y, width, previewSize);
         g.DrawRectangle(_panelBorderPen, holdBox);
         _renderer.DrawPreview(g, holdBox, _engine.HeldPiece, dimmed: !_engine.CanHold);
@@ -732,15 +733,6 @@ internal sealed class GameView : UserControl
                 x,
                 y);
         }
-
-        var sizeText = $"{_settings.BoardWidth}×{_settings.BoardHeight}";
-        var sizeSize = g.MeasureString(sizeText, _labelFont);
-        g.DrawString(
-            sizeText,
-            _labelFont,
-            _textBrush,
-            x,
-            _panelArea.Bottom - pad - sizeSize.Height);
     }
 
     private void DrawOverlays(Graphics g)
@@ -913,11 +905,13 @@ internal sealed class GameView : UserControl
         _settings.SfxEnabled = latest.SfxEnabled;
         _settings.MusicVolume = latest.MusicVolume;
         _settings.SfxVolume = latest.SfxVolume;
+        _settings.MusicTrack = latest.MusicTrack;
         _audio.ApplySettings(
             _settings.MusicEnabled,
             _settings.SfxEnabled,
             _settings.MusicVolume,
-            _settings.SfxVolume);
+            _settings.SfxVolume,
+            _settings.MusicTrack);
 
         var theme = GameSettings.NormalizeTheme(latest.Theme);
         if (!string.Equals(_settings.Theme, theme, StringComparison.Ordinal))

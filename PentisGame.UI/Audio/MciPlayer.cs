@@ -5,13 +5,11 @@ using System.Text;
 namespace PentisGame.UI.Audio;
 
 /// <summary>
-/// Redare MCI pentru fișiere audio (mp3/m4a/wav). Deschide o dată, reia fără reopen
-/// (open/close pe UI thread la fiecare Space bloca aplicația).
+/// Redare MCI pentru fișiere audio (mp3/m4a/wav), cu alias unic și volum 0–100.
+/// Dispozitivul rămâne deschis între redări; MCI trebuie apelat pe thread-ul UI.
 /// </summary>
 internal sealed class MciPlayer : IDisposable
 {
-    private static readonly object MciGate = new();
-
     private readonly string _alias;
     private readonly string _path;
     private readonly bool _ownsFile;
@@ -25,55 +23,43 @@ internal sealed class MciPlayer : IDisposable
         _ownsFile = ownsFile;
     }
 
-    /// <summary>Deschide fișierul o dată (ideal la pornire, în afara UI).</summary>
+    /// <summary>Deschide fișierul o dată, ca primul SFX să nu aștepte load-ul.</summary>
     public void WarmUp()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        lock (MciGate)
-        {
-            EnsureOpen_NoLock();
-        }
+        EnsureOpen();
     }
 
     public void Play(bool loop, int volumePercent = 100)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!File.Exists(_path))
+        if (!EnsureOpen())
         {
             return;
         }
 
-        lock (MciGate)
+        Send($"stop {_alias}");
+        var vol = Math.Clamp(volumePercent, 0, 100) * 10; // MCI: 0–1000
+        Send($"setaudio {_alias} volume to {vol}");
+        if (Send($"seek {_alias} to start") != 0)
         {
-            if (!EnsureOpen_NoLock())
-            {
-                return;
-            }
-
-            Send($"stop {_alias}");
-            // "seek to start" pe mp3/mpegvideo poate bloca lung — preferăm play from 0.
-            Send($"play {_alias} from 0" + (loop ? " repeat" : string.Empty));
-            var vol = Math.Clamp(volumePercent, 0, 100) * 10; // MCI: 0–1000
-            Send($"setaudio {_alias} volume to {vol}");
+            // Unele drivere mpeg refuză seek; play from 0 rămâne fallback.
+            Send(loop ? $"play {_alias} from 0 repeat" : $"play {_alias} from 0");
+        }
+        else
+        {
+            Send(loop ? $"play {_alias} repeat" : $"play {_alias}");
         }
     }
 
     public void Stop()
     {
-        if (_disposed)
+        if (_disposed || !_open)
         {
             return;
         }
 
-        lock (MciGate)
-        {
-            if (!_open)
-            {
-                return;
-            }
-
-            Send($"stop {_alias}");
-        }
+        Send($"stop {_alias}");
     }
 
     public void Dispose()
@@ -83,11 +69,7 @@ internal sealed class MciPlayer : IDisposable
             return;
         }
 
-        lock (MciGate)
-        {
-            Close_NoLock();
-        }
-
+        Close();
         if (_ownsFile)
         {
             try
@@ -108,7 +90,7 @@ internal sealed class MciPlayer : IDisposable
         _disposed = true;
     }
 
-    private bool EnsureOpen_NoLock()
+    private bool EnsureOpen()
     {
         if (_open)
         {
@@ -133,7 +115,7 @@ internal sealed class MciPlayer : IDisposable
         return true;
     }
 
-    private void Close_NoLock()
+    private void Close()
     {
         if (!_open)
         {

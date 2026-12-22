@@ -32,6 +32,7 @@ internal sealed class SettingsView : UserControl
     private readonly GameSettings _draft;
     private readonly CheckBox _fullscreenCheck;
     private readonly CheckBox _demoCheck;
+    private readonly ComboBox _musicTrackCombo;
     private readonly CheckBox _musicCheck;
     private readonly CheckBox _sfxCheck;
     private readonly DarkVolumeSlider _musicVolumeBar;
@@ -92,11 +93,23 @@ internal sealed class SettingsView : UserControl
         y += 12;
 
         AddSection("Audio", ref y);
-        _musicCheck = AddCheck("Muzică de fundal", ref y, _draft.MusicEnabled);
+        AddFieldLabel("Piesă", ref y);
+        _musicTrackCombo = AddCombo(ref y);
+        foreach (var track in MusicTracks.All)
+        {
+            _musicTrackCombo.Items.Add(track.Label);
+        }
+
+        _musicTrackCombo.SelectedIndex = MusicTracks.IndexOf(_draft.MusicTrack);
+        (_musicCheck, _sfxCheck) = AddCheckPair(
+            "Muzică de fundal",
+            _draft.MusicEnabled,
+            "Efecte sonore",
+            _draft.SfxEnabled,
+            ref y);
         (_musicVolumeBar, _musicVolumeValue) = AddVolume("Volum muzică", ref y, _draft.MusicVolume);
         BindEnable(_musicCheck, _musicVolumeBar, _musicVolumeValue);
 
-        _sfxCheck = AddCheck("Efecte sonore", ref y, _draft.SfxEnabled);
         (_sfxVolumeBar, _sfxVolumeValue) = AddVolume("Volum efecte", ref y, _draft.SfxVolume);
         BindEnable(_sfxCheck, _sfxVolumeBar, _sfxVolumeValue);
         y += 12;
@@ -160,8 +173,8 @@ internal sealed class SettingsView : UserControl
         else
         {
             AddSection("În timpul jocului", ref y);
-            AddMuted("Tabla, umplerea și greutatea se aleg din meniu, înainte de „Joc nou”.", ref y, height: 40);
-            AddMuted("Muzica, efectele, tema și ecranul complet se pot schimba oricând.", ref y, height: 28);
+            AddMuted("Tabla, umplerea și greutatea se aleg din meniu, înainte de „Joc nou”.", ref y, height: 48);
+            AddMuted("Muzica, efectele, tema și ecranul complet se pot schimba oricând.", ref y, height: 48);
         }
 
         y += 16;
@@ -238,12 +251,15 @@ internal sealed class SettingsView : UserControl
     {
         var font = new Font(Font.FontFamily, 9.5F);
         var label = CreateTextLabel(text, ContentPad, y, font, Color.FromArgb(168, 168, 178));
-        // Păstrează înălțimea minimă cerută pentru hint-uri pe mai multe rânduri.
-        if (label.Height < height)
-        {
-            label.AutoSize = false;
-            label.Size = new Size(ContentInnerWidth, height);
-        }
+        // AutoSize + wrap taie uneori ultimul rând; măsurăm explicit și lăsăm padding.
+        var measured = TextRenderer.MeasureText(
+            string.IsNullOrEmpty(text) ? " " : text,
+            font,
+            new Size(ContentInnerWidth, int.MaxValue),
+            TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
+        var needed = Math.Max(height, measured.Height + 6);
+        label.AutoSize = false;
+        label.Size = new Size(ContentInnerWidth, needed);
 
         _content.Controls.Add(label);
         y = label.Bottom + 4;
@@ -267,12 +283,42 @@ internal sealed class SettingsView : UserControl
 
     private CheckBox AddCheck(string text, ref int y, bool isChecked)
     {
-        var box = new CheckBox
+        // -1 compensează inset-ul temei ca patratul să stea pe aceeași linie cu label/combo.
+        var box = CreateCheck(
+            text,
+            CheckBoxPad,
+            y,
+            ContentInnerWidth + (ContentPad - CheckBoxPad),
+            isChecked);
+        _content.Controls.Add(box);
+        y += 34;
+        return box;
+    }
+
+    private (CheckBox Left, CheckBox Right) AddCheckPair(
+        string leftText,
+        bool leftChecked,
+        string rightText,
+        bool rightChecked,
+        ref int y)
+    {
+        y += 6;
+        var half = ContentInnerWidth / 2;
+        var left = CreateCheck(leftText, CheckBoxPad, y, half, leftChecked);
+        var right = CreateCheck(rightText, ContentPad + half, y, ContentInnerWidth - half, rightChecked);
+        _content.Controls.Add(left);
+        _content.Controls.Add(right);
+        y += 40;
+        return (left, right);
+    }
+
+    private CheckBox CreateCheck(string text, int x, int y, int width, bool isChecked)
+    {
+        return new CheckBox
         {
             Text = text,
-            // -1 compensează inset-ul temei ca patratul să stea pe aceeași linie cu label/combo.
-            Location = new Point(CheckBoxPad, y),
-            Size = new Size(ContentInnerWidth + (ContentPad - CheckBoxPad), 28),
+            Location = new Point(x, y),
+            Size = new Size(width, 28),
             Checked = isChecked,
             ForeColor = Color.White,
             AutoSize = false,
@@ -283,9 +329,6 @@ internal sealed class SettingsView : UserControl
             TextAlign = ContentAlignment.MiddleLeft,
             CheckAlign = ContentAlignment.MiddleLeft,
         };
-        _content.Controls.Add(box);
-        y += 34;
-        return box;
     }
 
     private (DarkVolumeSlider Bar, TextBox Value) AddVolume(string caption, ref int y, int value)
@@ -453,6 +496,8 @@ internal sealed class SettingsView : UserControl
         _draft.DemoEnabled = _demoCheck.Checked;
         _draft.MusicEnabled = _musicCheck.Checked;
         _draft.MusicVolume = _musicVolumeBar.Value;
+        _draft.MusicTrack = MusicTracks.All[
+            Math.Clamp(_musicTrackCombo.SelectedIndex, 0, MusicTracks.All.Length - 1)].Id;
         _draft.SfxEnabled = _sfxCheck.Checked;
         _draft.SfxVolume = _sfxVolumeBar.Value;
         _draft.Theme = _themeCombo.SelectedIndex == 1
