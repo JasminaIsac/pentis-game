@@ -223,9 +223,16 @@ public sealed class Board
     /// </summary>
     public int ClearFullLines()
     {
+        var cleared = 0;
         var fullRows = FindFullRows();
-        ClearRows(fullRows);
-        return fullRows.Count;
+        while (fullRows.Count > 0)
+        {
+            ClearRows(fullRows);
+            cleared += fullRows.Count;
+            fullRows = FindFullRows();
+        }
+
+        return cleared;
     }
 
     private void RebuildPieceIdsFromColors()

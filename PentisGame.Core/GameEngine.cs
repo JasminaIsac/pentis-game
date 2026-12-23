@@ -162,10 +162,7 @@ public sealed class GameEngine
     /// </summary>
     public GameSnapshot CreateSnapshot()
     {
-        if (IsClearingLines)
-        {
-            CompleteLineClear();
-        }
+        FinishLineClears();
 
         if (_autoHelpActive)
         {
@@ -250,10 +247,7 @@ public sealed class GameEngine
             return false;
         }
 
-        if (IsClearingLines)
-        {
-            CompleteLineClear();
-        }
+        FinishLineClears();
 
         _autoHelpUsesRemaining--;
         _autoHelpActive = true;
@@ -423,10 +417,7 @@ public sealed class GameEngine
             return false;
         }
 
-        if (IsClearingLines)
-        {
-            CompleteLineClear();
-        }
+        FinishLineClears();
 
         var piece = new Pentomino(type, x, 0);
         for (var i = 0; i < rotations % 4; i++)
@@ -636,6 +627,16 @@ public sealed class GameEngine
 
         LinesCleared?.Invoke(scoredLines);
 
+        // Gravitația pe piese poate umple un rând nou. Îl eliminăm înainte de piesa următoare.
+        var cascade = Board.FindFullRows();
+        if (cascade.Count > 0)
+        {
+            _clearingRows = cascade;
+            _lineClearRemainingMs = GameConstants.LineClearFlashMs;
+            _lineClearFromAutoHelp = fromAuto;
+            return;
+        }
+
         if (_autoHelpActive)
         {
             return;
@@ -643,6 +644,14 @@ public sealed class GameEngine
 
         CanHold = true;
         SpawnNextPiece();
+    }
+
+    private void FinishLineClears()
+    {
+        while (IsClearingLines)
+        {
+            CompleteLineClear();
+        }
     }
 
     private void ClearLineClearState()
@@ -751,10 +760,7 @@ public sealed class GameEngine
         if (IsAutoHelpFalling)
         {
             FinishAutoHelpFall();
-            if (IsClearingLines)
-            {
-                CompleteLineClear();
-            }
+            FinishLineClears();
         }
 
         _autoHelpActive = false;

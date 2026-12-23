@@ -574,7 +574,6 @@ Toți membrii participă la revizuirea codului prin pull request-uri și la test
 ### 9.5 Limitări cunoscute
 - Umbra piesei (FR-42) nu este desenată.
 - Erorile de acces la fișiere (`UnauthorizedAccessException`) nu sunt tratate (NFR-05).
-- Dacă gravitația pe piese formează o linie completă nouă, aceasta este eliminată abia la următoarea fixare.
 - Salvările vechi fără parolă (create înainte de introducerea parolei) pot fi continuate de oricine, dar nu pot fi suprascrise și nu pot fi șterse din clasament.
 - Parola este protejată cu o singură trecere SHA-256 cu salt; pentru o aplicație reală ar fi potrivit un algoritm lent (de exemplu PBKDF2).
 - `GameView` concentrează multă logică de interfață și ar putea fi împărțit în componente mai mici.

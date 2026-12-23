@@ -291,7 +291,7 @@ Pe lângă culoarea fiecărei celule, puțul ține minte **id-ul piesei** cărei
 | `ClearFullLines()` | `FindFullRows` urmat de `ClearRows`; întoarce numărul de linii |
 | `ExportCells()` / `ImportCells(cells)` | toate celulele pe rânduri, pentru salvare; la import, id-urile de piesă se reconstruiesc din zonele vecine de aceeași culoare |
 
-**Gravitația pe piese** (**Modificat față de v1.0**): după coborârea rândurilor, piesele sunt parcurse de jos în sus. Fiecare piesă (celulele vecine cu același id) coboară ca un întreg cât timp toate celulele ei au loc liber dedesubt. Trecerea se face o singură dată; dacă din această cădere rezultă o linie completă nouă, ea este găsită la următoarea fixare.
+**Gravitația pe piese** (**Modificat față de v1.0**): după coborârea rândurilor, piesele sunt parcurse de jos în sus. Fiecare piesă (celulele vecine cu același id) coboară ca un întreg cât timp toate celulele ei au loc liber dedesubt. Trecerea se face o singură dată; dacă din această cădere rezultă o linie completă nouă, ea este eliminată imediat, înainte de piesa următoare.
 
 O celulă din rândurile ascunse participă la coliziune și la lock. Nu este desenată.
 

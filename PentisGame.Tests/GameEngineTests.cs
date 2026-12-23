@@ -418,6 +418,41 @@ public class GameEngineTests
         engine.Update(GameConstants.LineClearFlashMs + 1);
 
     [Fact]
+    public void LineClear_CascadeAfterPieceGravity_IsClearedBeforeNextPiece()
+    {
+        var engine = new GameEngine(new Random(11));
+        engine.StartNewGame(1);
+
+        for (var x = 0; x < 10; x++)
+        {
+            if (x is < 2 or > 6)
+            {
+                engine.Board.SetCell(x, Bottom, 1);
+            }
+
+            if (x != 0)
+            {
+                engine.Board.SetCell(x, Bottom - 1, 2);
+            }
+        }
+
+        engine.Board.SetCell(0, Bottom - 3, 3);
+        ReplaceCurrentPiece(engine, new Pentomino(PentominoType.I, 2, Bottom - 1));
+        engine.HardDrop();
+        Assert.True(engine.IsClearingLines);
+
+        FlushLineClear(engine);
+
+        Assert.True(engine.IsClearingLines);
+        Assert.Null(engine.CurrentPiece);
+
+        FlushLineClear(engine);
+        Assert.False(engine.IsClearingLines);
+        Assert.Empty(engine.Board.FindFullRows());
+        Assert.NotNull(engine.CurrentPiece);
+    }
+
+    [Fact]
     public void LineClear_AnimatesBeforeRemovingRows()
     {
         var engine = new GameEngine(new Random(9));
