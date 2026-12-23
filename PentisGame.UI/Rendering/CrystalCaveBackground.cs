@@ -153,7 +153,6 @@ internal sealed class CrystalCaveBackground : IGameBackground
         DrawAmbientEvent(g, client, accent, toLevel);
 
         g.FillRectangle(_overlayBrush, client);
-        DrawVignette(g, client);
     }
 
     public void Dispose()
@@ -450,18 +449,6 @@ internal sealed class CrystalCaveBackground : IGameBackground
             using var body = new SolidBrush(Color.FromArgb(alpha, 230, 255, 150));
             g.FillEllipse(body, x - 2f, y - 2f, 4f, 4f);
         }
-    }
-
-    private static void DrawVignette(Graphics g, Rectangle client)
-    {
-        using var path = new GraphicsPath();
-        path.AddRectangle(client);
-        using var brush = new PathGradientBrush(path)
-        {
-            CenterColor = Color.FromArgb(0, 0, 0, 0),
-            SurroundColors = [Color.FromArgb(88, 0, 0, 0)],
-        };
-        g.FillRectangle(brush, client);
     }
 
     private DustMote SpawnDust(bool fullHeight)

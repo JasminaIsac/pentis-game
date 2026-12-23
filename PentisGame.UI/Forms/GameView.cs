@@ -923,9 +923,13 @@ internal sealed class GameView : UserControl
     }
 
     private static IGameBackground CreateBackground(string theme) =>
-        GameSettings.NormalizeTheme(theme) == GameSettings.ThemeChristmas
-            ? new ChristmasBackground()
-            : new CrystalCaveBackground();
+        GameSettings.NormalizeTheme(theme) switch
+        {
+            GameSettings.ThemeChristmas => new ChristmasBackground(),
+            GameSettings.ThemeForest => new ForestBackground(),
+            GameSettings.ThemeSpace => new SpaceBackground(),
+            _ => new CrystalCaveBackground(),
+        };
 
     private void ShowPauseOverlay()
     {

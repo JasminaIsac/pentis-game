@@ -35,11 +35,17 @@ public sealed class GameSettings
     /// </summary>
     public int BoardFillPercent { get; set; }
 
-    /// <summary>Tema de fundal: peșteră (implicit) sau Crăciun.</summary>
+    /// <summary>Tema de fundal: peșteră (implicit), Crăciun, Pădure sau Spațiu.</summary>
     public const string ThemeCave = "cave";
 
     /// <summary>Tema de fundal de Crăciun.</summary>
     public const string ThemeChristmas = "christmas";
+
+    /// <summary>Tema de fundal de pădure.</summary>
+    public const string ThemeForest = "forest";
+
+    /// <summary>Tema de fundal spațială.</summary>
+    public const string ThemeSpace = "space";
 
     /// <summary>Tema de fundal a ecranului de joc.</summary>
     public string Theme { get; set; } = ThemeCave;
@@ -77,6 +83,16 @@ public sealed class GameSettings
         if (string.Equals(theme, ThemeChristmas, StringComparison.OrdinalIgnoreCase))
         {
             return ThemeChristmas;
+        }
+
+        if (string.Equals(theme, ThemeForest, StringComparison.OrdinalIgnoreCase))
+        {
+            return ThemeForest;
+        }
+
+        if (string.Equals(theme, ThemeSpace, StringComparison.OrdinalIgnoreCase))
+        {
+            return ThemeSpace;
         }
 
         return ThemeCave;

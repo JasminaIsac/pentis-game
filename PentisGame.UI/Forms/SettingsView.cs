@@ -89,7 +89,9 @@ internal sealed class SettingsView : UserControl
         _themeCombo = AddCombo(ref y);
         _themeCombo.Items.Add("Peșteră");
         _themeCombo.Items.Add("Crăciun");
-        _themeCombo.SelectedIndex = GameSettings.NormalizeTheme(_draft.Theme) == GameSettings.ThemeChristmas ? 1 : 0;
+        _themeCombo.Items.Add("Pădure");
+        _themeCombo.Items.Add("Spațiu");
+        _themeCombo.SelectedIndex = ThemeToComboIndex(_draft.Theme);
         y += 12;
 
         AddSection("Audio", ref y);
@@ -500,9 +502,7 @@ internal sealed class SettingsView : UserControl
             Math.Clamp(_musicTrackCombo.SelectedIndex, 0, MusicTracks.All.Length - 1)].Id;
         _draft.SfxEnabled = _sfxCheck.Checked;
         _draft.SfxVolume = _sfxVolumeBar.Value;
-        _draft.Theme = _themeCombo.SelectedIndex == 1
-            ? GameSettings.ThemeChristmas
-            : GameSettings.ThemeCave;
+        _draft.Theme = ComboIndexToTheme(_themeCombo.SelectedIndex);
 
         if (_allowPreGameOptions &&
             _difficultyUpDown is not null &&
@@ -536,6 +536,23 @@ internal sealed class SettingsView : UserControl
 
         _onFinished();
     }
+
+    private static int ThemeToComboIndex(string? theme) =>
+        GameSettings.NormalizeTheme(theme) switch
+        {
+            GameSettings.ThemeChristmas => 1,
+            GameSettings.ThemeForest => 2,
+            GameSettings.ThemeSpace => 3,
+            _ => 0,
+        };
+
+    private static string ComboIndexToTheme(int index) => index switch
+    {
+        1 => GameSettings.ThemeChristmas,
+        2 => GameSettings.ThemeForest,
+        3 => GameSettings.ThemeSpace,
+        _ => GameSettings.ThemeCave,
+    };
 
     private static int IndexOfPreset(int width, int height)
     {

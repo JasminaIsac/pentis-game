@@ -96,6 +96,14 @@ public class SettingsRepositoryTests
         settings.Theme = "CHRISTMAS";
         settings.Clamp();
         Assert.Equal(GameSettings.ThemeChristmas, settings.Theme);
+
+        settings.Theme = "FOREST";
+        settings.Clamp();
+        Assert.Equal(GameSettings.ThemeForest, settings.Theme);
+
+        settings.Theme = "SPACE";
+        settings.Clamp();
+        Assert.Equal(GameSettings.ThemeSpace, settings.Theme);
     }
 
     [Fact]
